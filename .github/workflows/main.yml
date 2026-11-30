@@ -25,4 +25,4 @@ jobs:
 
       - name: Execute notebook
         run: |
-          jupyter nbconvert --to notebook --execute --inplace folder_name/my_notebook.ipynb
+          jupyter nbconvert --to notebook --execute --inplace *.ipynb
