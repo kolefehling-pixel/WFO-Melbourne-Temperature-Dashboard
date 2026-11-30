@@ -2,4 +2,12 @@ jupyter
 nbconvert
 ipykernel
 pandas
+numpy
 requests
+urllib3
+pyarrow
+rasterio
+pyproj
+shapely
+gspread
+google-auth
