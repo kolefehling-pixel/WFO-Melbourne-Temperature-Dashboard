@@ -24,5 +24,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Execute notebook
+        env:
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
         run: |
           jupyter nbconvert --to notebook --execute --inplace *.ipynb
