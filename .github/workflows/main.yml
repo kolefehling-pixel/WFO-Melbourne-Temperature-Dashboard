@@ -25,4 +25,4 @@ jobs:
 
       - name: Execute notebook
         run: |
-          jupyter nbconvert --to notebook --execute --WFO-Melbourne-Temperature-Dashboard.ipynb
+          jupyter nbconvert --to notebook --execute --inplace WFO-Melbourne-Temperature-Dashboard.ipynb
