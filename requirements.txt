@@ -1,0 +1,5 @@
+jupyter
+nbconvert
+ipykernel
+pandas
+requests
