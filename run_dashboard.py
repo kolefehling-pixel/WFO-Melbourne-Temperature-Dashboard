@@ -47,6 +47,12 @@ for module, package in _required_modules.items():
             _missing_packages.append(package)
     except ModuleNotFoundError:
         _missing_packages.append(package)
+if _missing_packages:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *_missing_packages])
+
+if IN_COLAB:
+    import gspread
+    from google.auth import default
 
 import gspread
 from google.oauth2.service_account import Credentials
