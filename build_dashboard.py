@@ -675,7 +675,7 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
             html += f'<div id="{group_id}-{s}" class="sub-tab-content {group_id}-content" style="display: {"block" if i == 0 else "none"};">'
             stn_df = df[df['Station'] == s].drop(columns=['Station', 'County'], errors='ignore')
 
-           if is_clim and 'Variable' in stn_df.columns:
+            if is_clim and 'Variable' in stn_df.columns:
                 for var in stn_df['Variable'].unique():
                     var_df = stn_df[stn_df['Variable'] == var].drop(columns=['Variable'], errors='ignore')
                     if not var_df.empty:
