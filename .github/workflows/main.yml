@@ -28,7 +28,7 @@ jobs:
 
       - name: Execute notebook
         run: |
-          jupyter nbconvert --to notebook --execute --inplace *.ipynb
+          python run_dashboard.py
 
       - name: Commit and push CSV outputs
         run: |
