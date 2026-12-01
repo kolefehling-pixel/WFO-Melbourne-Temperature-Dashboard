@@ -1,0 +1,143 @@
+Station,County,Threshold,Average First Date,Average Last Date,Seasons Occurred
+CLRF1,Lake,Min Temp ≥ 70°F,Apr 17,Nov 01,79 / 79
+CLRF1,Lake,Min Temp ≥ 75°F,Jun 26,Sep 19,76 / 79
+CLRF1,Lake,Max Temp ≥ 80°F,Jan 17,Dec 16,79 / 79
+CLRF1,Lake,Max Temp ≥ 90°F,Apr 08,Oct 13,79 / 79
+CLRF1,Lake,Max Temp ≥ 95°F,May 30,Aug 29,77 / 79
+CLRF1,Lake,Max Temp ≥ 100°F,Jun 15,Jul 07,18 / 79
+DELF1,Volusia,Min Temp ≥ 70°F,Apr 30,Oct 21,129 / 135
+DELF1,Volusia,Min Temp ≥ 75°F,Jun 29,Sep 02,118 / 135
+DELF1,Volusia,Max Temp ≥ 80°F,Jan 17,Dec 13,131 / 135
+DELF1,Volusia,Max Temp ≥ 90°F,Apr 15,Oct 01,129 / 135
+DELF1,Volusia,Max Temp ≥ 95°F,Jun 01,Aug 29,125 / 135
+DELF1,Volusia,Max Temp ≥ 100°F,Jul 06,Jul 16,32 / 135
+DIAF1,Brevard,Min Temp ≥ 70°F,Apr 18,Nov 09,67 / 104
+DIAF1,Brevard,Min Temp ≥ 75°F,Jun 03,Oct 11,66 / 104
+DIAF1,Brevard,Max Temp ≥ 80°F,Feb 02,Dec 08,68 / 104
+DIAF1,Brevard,Max Temp ≥ 90°F,May 01,Sep 25,66 / 104
+DIAF1,Brevard,Max Temp ≥ 95°F,Jun 21,Aug 07,60 / 104
+DIAF1,Brevard,Max Temp ≥ 100°F,Jul 03,Jul 06,6 / 104
+FPCF1,St. Lucie,Min Temp ≥ 70°F,Mar 02,Nov 29,126 / 126
+FPCF1,St. Lucie,Min Temp ≥ 75°F,May 24,Oct 17,125 / 126
+FPCF1,St. Lucie,Max Temp ≥ 80°F,Jan 09,Dec 24,126 / 126
+FPCF1,St. Lucie,Max Temp ≥ 90°F,Apr 13,Oct 09,126 / 126
+FPCF1,St. Lucie,Max Temp ≥ 95°F,Jun 22,Aug 16,106 / 126
+FPCF1,St. Lucie,Max Temp ≥ 100°F,Jul 08,Jul 11,9 / 126
+KENF1,Osceola,Min Temp ≥ 70°F,May 04,Oct 31,24 / 27
+KENF1,Osceola,Min Temp ≥ 75°F,Jun 24,Sep 14,22 / 27
+KENF1,Osceola,Max Temp ≥ 80°F,Jan 26,Dec 09,25 / 27
+KENF1,Osceola,Max Temp ≥ 90°F,Apr 26,Oct 04,24 / 27
+KENF1,Osceola,Max Temp ≥ 95°F,Jun 12,Aug 14,20 / 27
+KSSF1,Osceola,Min Temp ≥ 70°F,Apr 13,Nov 02,68 / 68
+KSSF1,Osceola,Min Temp ≥ 75°F,Jun 18,Sep 22,68 / 68
+KSSF1,Osceola,Max Temp ≥ 80°F,Jan 13,Dec 19,68 / 68
+KSSF1,Osceola,Max Temp ≥ 90°F,Apr 19,Oct 10,68 / 68
+KSSF1,Osceola,Max Temp ≥ 95°F,Jun 04,Aug 18,64 / 68
+KSSF1,Osceola,Max Temp ≥ 100°F,Jun 28,Jul 11,10 / 68
+LSBF1,Lake,Min Temp ≥ 70°F,Apr 28,Oct 27,68 / 69
+LSBF1,Lake,Min Temp ≥ 75°F,Jun 26,Sep 12,65 / 69
+LSBF1,Lake,Max Temp ≥ 80°F,Jan 29,Dec 10,69 / 69
+LSBF1,Lake,Max Temp ≥ 90°F,Apr 27,Oct 01,68 / 69
+LSBF1,Lake,Max Temp ≥ 95°F,Jun 14,Aug 17,65 / 69
+LSBF1,Lake,Max Temp ≥ 100°F,Jul 15,Jul 22,5 / 69
+MLBF1,Brevard,Min Temp ≥ 70°F,Apr 02,Nov 16,90 / 90
+MLBF1,Brevard,Min Temp ≥ 75°F,Jun 05,Oct 09,89 / 90
+MLBF1,Brevard,Max Temp ≥ 80°F,Jan 15,Dec 20,90 / 90
+MLBF1,Brevard,Max Temp ≥ 90°F,Apr 15,Oct 04,89 / 90
+MLBF1,Brevard,Max Temp ≥ 95°F,Jun 20,Aug 17,80 / 90
+MLBF1,Brevard,Max Temp ≥ 100°F,Jul 17,Jul 21,7 / 90
+NETF1,Martin,Min Temp ≥ 70°F,Jan 25,Dec 10,24 / 25
+NETF1,Martin,Min Temp ≥ 75°F,Apr 13,Nov 05,24 / 25
+NETF1,Martin,Max Temp ≥ 80°F,Jan 09,Nov 26,25 / 25
+NETF1,Martin,Max Temp ≥ 90°F,Apr 27,Sep 25,24 / 25
+NETF1,Martin,Max Temp ≥ 95°F,Jun 22,Aug 15,18 / 25
+NETF1,Martin,Max Temp ≥ 100°F,Aug 10,Aug 10,1 / 25
+OKCF1,Okeechobee,Min Temp ≥ 70°F,May 01,Oct 25,53 / 71
+OKCF1,Okeechobee,Min Temp ≥ 75°F,Jul 06,Sep 05,40 / 71
+OKCF1,Okeechobee,Max Temp ≥ 80°F,Jan 21,Dec 13,54 / 71
+OKCF1,Okeechobee,Max Temp ≥ 90°F,Apr 21,Oct 10,53 / 71
+OKCF1,Okeechobee,Max Temp ≥ 95°F,May 30,Aug 11,46 / 71
+OKCF1,Okeechobee,Max Temp ≥ 100°F,Jun 13,Jun 29,8 / 71
+OKEF1,Okeechobee,Min Temp ≥ 70°F,Mar 13,Nov 11,62 / 82
+OKEF1,Okeechobee,Min Temp ≥ 75°F,May 26,Sep 30,60 / 82
+OKEF1,Okeechobee,Max Temp ≥ 80°F,Jan 27,Dec 09,63 / 82
+OKEF1,Okeechobee,Max Temp ≥ 90°F,May 12,Oct 01,62 / 82
+OKEF1,Okeechobee,Max Temp ≥ 95°F,Jun 17,Aug 25,42 / 82
+OKEF1,Okeechobee,Max Temp ≥ 100°F,Jun 28,Jul 07,6 / 82
+OKIF1,Okeechobee,Min Temp ≥ 70°F,Apr 03,Sep 12,2 / 16
+OKIF1,Okeechobee,Min Temp ≥ 75°F,Apr 07,Sep 04,2 / 16
+OKIF1,Okeechobee,Max Temp ≥ 80°F,Jan 26,Sep 29,2 / 16
+OKIF1,Okeechobee,Max Temp ≥ 90°F,Mar 12,Aug 17,2 / 16
+OKIF1,Okeechobee,Max Temp ≥ 95°F,May 11,Aug 05,1 / 16
+CLRF1,Lake,Min Temp ≤ 60°F,Oct 17,May 11,79 / 79
+CLRF1,Lake,Min Temp ≤ 50°F,Nov 05,Apr 08,79 / 79
+CLRF1,Lake,Min Temp ≤ 40°F,Dec 05,Mar 03,78 / 79
+CLRF1,Lake,Min Temp ≤ 35°F,Dec 26,Feb 10,72 / 79
+CLRF1,Lake,Min Temp ≤ 32°F,Jan 05,Jan 27,60 / 79
+CLRF1,Lake,Min Temp ≤ 28°F,Jan 09,Jan 19,34 / 79
+DELF1,Volusia,Min Temp ≤ 60°F,Oct 11,May 19,132 / 136
+DELF1,Volusia,Min Temp ≤ 50°F,Oct 29,Apr 22,131 / 136
+DELF1,Volusia,Min Temp ≤ 40°F,Nov 21,Mar 24,130 / 136
+DELF1,Volusia,Min Temp ≤ 35°F,Dec 06,Feb 29,130 / 136
+DELF1,Volusia,Min Temp ≤ 32°F,Dec 19,Feb 17,124 / 136
+DELF1,Volusia,Min Temp ≤ 28°F,Dec 31,Feb 01,98 / 136
+DIAF1,Brevard,Min Temp ≤ 60°F,Oct 21,May 02,68 / 105
+DIAF1,Brevard,Min Temp ≤ 50°F,Nov 08,Apr 02,68 / 105
+DIAF1,Brevard,Min Temp ≤ 40°F,Dec 07,Mar 01,67 / 105
+DIAF1,Brevard,Min Temp ≤ 35°F,Dec 25,Feb 06,59 / 105
+DIAF1,Brevard,Min Temp ≤ 32°F,Jan 04,Feb 02,44 / 105
+DIAF1,Brevard,Min Temp ≤ 28°F,Jan 03,Jan 09,26 / 105
+FPCF1,St. Lucie,Min Temp ≤ 60°F,Oct 27,May 03,127 / 127
+FPCF1,St. Lucie,Min Temp ≤ 50°F,Nov 18,Mar 31,126 / 127
+FPCF1,St. Lucie,Min Temp ≤ 40°F,Dec 22,Feb 17,120 / 127
+FPCF1,St. Lucie,Min Temp ≤ 35°F,Jan 06,Jan 30,88 / 127
+FPCF1,St. Lucie,Min Temp ≤ 32°F,Jan 13,Jan 26,58 / 127
+FPCF1,St. Lucie,Min Temp ≤ 28°F,Jan 14,Jan 18,21 / 127
+KENF1,Osceola,Min Temp ≤ 60°F,Oct 26,Apr 29,25 / 27
+KENF1,Osceola,Min Temp ≤ 50°F,Nov 15,Mar 31,24 / 27
+KENF1,Osceola,Min Temp ≤ 40°F,Dec 18,Feb 22,24 / 27
+KENF1,Osceola,Min Temp ≤ 35°F,Jan 08,Feb 03,20 / 27
+KENF1,Osceola,Min Temp ≤ 32°F,Jan 17,Jan 29,16 / 27
+KENF1,Osceola,Min Temp ≤ 28°F,Jan 11,Jan 17,7 / 27
+KSSF1,Osceola,Min Temp ≤ 60°F,Oct 14,May 11,69 / 69
+KSSF1,Osceola,Min Temp ≤ 50°F,Nov 08,Apr 12,69 / 69
+KSSF1,Osceola,Min Temp ≤ 40°F,Dec 09,Mar 03,68 / 69
+KSSF1,Osceola,Min Temp ≤ 35°F,Dec 30,Feb 12,62 / 69
+KSSF1,Osceola,Min Temp ≤ 32°F,Jan 09,Jan 31,55 / 69
+KSSF1,Osceola,Min Temp ≤ 28°F,Jan 14,Jan 21,29 / 69
+LSBF1,Lake,Min Temp ≤ 60°F,Oct 11,May 12,69 / 69
+LSBF1,Lake,Min Temp ≤ 50°F,Oct 31,Apr 10,69 / 69
+LSBF1,Lake,Min Temp ≤ 40°F,Nov 27,Mar 09,68 / 69
+LSBF1,Lake,Min Temp ≤ 35°F,Dec 17,Feb 17,67 / 69
+LSBF1,Lake,Min Temp ≤ 32°F,Dec 30,Feb 07,64 / 69
+LSBF1,Lake,Min Temp ≤ 28°F,Jan 09,Jan 23,43 / 69
+MLBF1,Brevard,Min Temp ≤ 60°F,Oct 19,May 05,89 / 90
+MLBF1,Brevard,Min Temp ≤ 50°F,Nov 11,Apr 06,88 / 90
+MLBF1,Brevard,Min Temp ≤ 40°F,Dec 11,Feb 24,87 / 90
+MLBF1,Brevard,Min Temp ≤ 35°F,Jan 02,Feb 06,77 / 90
+MLBF1,Brevard,Min Temp ≤ 32°F,Jan 09,Jan 27,58 / 90
+MLBF1,Brevard,Min Temp ≤ 28°F,Jan 14,Jan 17,26 / 90
+NETF1,Martin,Min Temp ≤ 60°F,Nov 17,Mar 30,25 / 26
+NETF1,Martin,Min Temp ≤ 50°F,Dec 12,Feb 26,24 / 26
+NETF1,Martin,Min Temp ≤ 40°F,Jan 16,Jan 22,15 / 26
+NETF1,Martin,Min Temp ≤ 35°F,Jan 16,Jan 21,5 / 26
+NETF1,Martin,Min Temp ≤ 32°F,Jan 07,Jan 08,2 / 26
+NETF1,Martin,Min Temp ≤ 28°F,Feb 02,Feb 02,1 / 26
+OKCF1,Okeechobee,Min Temp ≤ 60°F,Oct 15,May 20,51 / 72
+OKCF1,Okeechobee,Min Temp ≤ 50°F,Nov 09,Apr 17,51 / 72
+OKCF1,Okeechobee,Min Temp ≤ 40°F,Dec 03,Mar 14,51 / 72
+OKCF1,Okeechobee,Min Temp ≤ 35°F,Dec 27,Feb 16,50 / 72
+OKCF1,Okeechobee,Min Temp ≤ 32°F,Jan 01,Feb 03,44 / 72
+OKCF1,Okeechobee,Min Temp ≤ 28°F,Jan 08,Jan 27,32 / 72
+OKEF1,Okeechobee,Min Temp ≤ 60°F,Oct 29,Apr 24,64 / 82
+OKEF1,Okeechobee,Min Temp ≤ 50°F,Nov 18,Mar 29,62 / 82
+OKEF1,Okeechobee,Min Temp ≤ 40°F,Dec 20,Feb 15,58 / 82
+OKEF1,Okeechobee,Min Temp ≤ 35°F,Jan 04,Jan 29,48 / 82
+OKEF1,Okeechobee,Min Temp ≤ 32°F,Jan 13,Jan 22,39 / 82
+OKEF1,Okeechobee,Min Temp ≤ 28°F,Jan 09,Jan 14,15 / 82
+OKIF1,Okeechobee,Min Temp ≤ 60°F,Dec 20,Jun 03,2 / 17
+OKIF1,Okeechobee,Min Temp ≤ 50°F,Dec 28,Mar 13,2 / 17
+OKIF1,Okeechobee,Min Temp ≤ 40°F,Feb 02,Feb 26,2 / 17
+OKIF1,Okeechobee,Min Temp ≤ 35°F,Feb 06,Feb 12,2 / 17
+OKIF1,Okeechobee,Min Temp ≤ 32°F,Jan 03,Jan 15,1 / 17
+OKIF1,Okeechobee,Min Temp ≤ 28°F,Jan 03,Jan 05,1 / 17

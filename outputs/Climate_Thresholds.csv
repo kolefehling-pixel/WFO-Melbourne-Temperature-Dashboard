@@ -1,0 +1,109 @@
+Station,County,Threshold,Average First Date,Average Last Date,Seasons Occurred
+KMCO,Orange,Min Temp ≥ 70°F,Apr 22,Oct 31,131 / 135
+KMCO,Orange,Min Temp ≥ 75°F,Jun 22,Sep 21,127 / 135
+KMCO,Orange,Max Temp ≥ 80°F,Jan 15,Dec 21,133 / 135
+KMCO,Orange,Max Temp ≥ 90°F,Apr 09,Oct 13,132 / 135
+KMCO,Orange,Max Temp ≥ 95°F,May 27,Aug 28,126 / 135
+KMCO,Orange,Max Temp ≥ 100°F,Jul 04,Jul 14,21 / 135
+KDAB,Volusia,Min Temp ≥ 70°F,Apr 24,Nov 07,104 / 104
+KDAB,Volusia,Min Temp ≥ 75°F,Jun 21,Oct 02,103 / 104
+KDAB,Volusia,Max Temp ≥ 80°F,Jan 17,Dec 15,104 / 104
+KDAB,Volusia,Max Temp ≥ 90°F,Apr 24,Sep 28,104 / 104
+KDAB,Volusia,Max Temp ≥ 95°F,Jun 14,Aug 08,92 / 104
+KDAB,Volusia,Max Temp ≥ 100°F,Jul 02,Jul 09,12 / 104
+KSFB,Seminole,Min Temp ≥ 70°F,Apr 22,Nov 01,80 / 128
+KSFB,Seminole,Min Temp ≥ 75°F,Jun 21,Sep 14,76 / 128
+KSFB,Seminole,Max Temp ≥ 80°F,Jan 16,Dec 20,80 / 128
+KSFB,Seminole,Max Temp ≥ 90°F,Apr 13,Oct 11,79 / 128
+KSFB,Seminole,Max Temp ≥ 95°F,Jun 02,Aug 29,79 / 128
+KSFB,Seminole,Max Temp ≥ 100°F,Jun 30,Jul 05,16 / 128
+KISM,Osceola,Min Temp ≥ 70°F,Apr 13,Nov 02,68 / 68
+KISM,Osceola,Min Temp ≥ 75°F,Jun 18,Sep 22,68 / 68
+KISM,Osceola,Max Temp ≥ 80°F,Jan 13,Dec 19,68 / 68
+KISM,Osceola,Max Temp ≥ 90°F,Apr 19,Oct 10,68 / 68
+KISM,Osceola,Max Temp ≥ 95°F,Jun 04,Aug 18,64 / 68
+KISM,Osceola,Max Temp ≥ 100°F,Jun 28,Jul 11,10 / 68
+KLEE,Lake,Min Temp ≥ 70°F,Apr 14,Nov 01,68 / 69
+KLEE,Lake,Min Temp ≥ 75°F,Jun 14,Sep 20,65 / 69
+KLEE,Lake,Max Temp ≥ 80°F,Jan 22,Dec 16,69 / 69
+KLEE,Lake,Max Temp ≥ 90°F,Apr 26,Oct 09,68 / 69
+KLEE,Lake,Max Temp ≥ 95°F,Jun 09,Aug 21,67 / 69
+KLEE,Lake,Max Temp ≥ 100°F,Jul 10,Jul 14,9 / 69
+KMLB,Brevard,Min Temp ≥ 70°F,Mar 24,Nov 19,90 / 90
+KMLB,Brevard,Min Temp ≥ 75°F,May 29,Oct 11,89 / 90
+KMLB,Brevard,Max Temp ≥ 80°F,Jan 16,Dec 20,90 / 90
+KMLB,Brevard,Max Temp ≥ 90°F,Apr 11,Oct 04,89 / 90
+KMLB,Brevard,Max Temp ≥ 95°F,Jun 20,Aug 15,80 / 90
+KMLB,Brevard,Max Temp ≥ 100°F,Jul 15,Jul 18,9 / 90
+KVRB,Indian River,Min Temp ≥ 70°F,Feb 28,Dec 04,67 / 85
+KVRB,Indian River,Min Temp ≥ 75°F,May 19,Oct 24,66 / 85
+KVRB,Indian River,Max Temp ≥ 80°F,Jan 12,Dec 21,67 / 85
+KVRB,Indian River,Max Temp ≥ 90°F,Apr 12,Oct 07,66 / 85
+KVRB,Indian River,Max Temp ≥ 95°F,Jun 16,Aug 11,55 / 85
+KVRB,Indian River,Max Temp ≥ 100°F,Jun 24,Jun 24,2 / 85
+KFPR,St. Lucie,Min Temp ≥ 70°F,Mar 06,Nov 28,126 / 126
+KFPR,St. Lucie,Min Temp ≥ 75°F,May 25,Oct 17,125 / 126
+KFPR,St. Lucie,Max Temp ≥ 80°F,Jan 08,Dec 24,126 / 126
+KFPR,St. Lucie,Max Temp ≥ 90°F,Apr 10,Oct 09,126 / 126
+KFPR,St. Lucie,Max Temp ≥ 95°F,Jun 20,Aug 13,112 / 126
+KFPR,St. Lucie,Max Temp ≥ 100°F,Jul 08,Jul 11,9 / 126
+KORL,Orange,Min Temp ≥ 70°F,Apr 18,Oct 31,107 / 135
+KORL,Orange,Min Temp ≥ 75°F,Jun 17,Sep 22,103 / 135
+KORL,Orange,Max Temp ≥ 80°F,Jan 17,Dec 17,110 / 135
+KORL,Orange,Max Temp ≥ 90°F,Apr 11,Oct 13,108 / 135
+KORL,Orange,Max Temp ≥ 95°F,May 25,Aug 30,104 / 135
+KORL,Orange,Max Temp ≥ 100°F,Jul 01,Jul 13,19 / 135
+KMCO,Orange,Min Temp ≤ 60°F,Oct 17,May 08,134 / 136
+KMCO,Orange,Min Temp ≤ 50°F,Nov 06,Apr 07,134 / 136
+KMCO,Orange,Min Temp ≤ 40°F,Dec 05,Mar 01,132 / 136
+KMCO,Orange,Min Temp ≤ 35°F,Dec 24,Feb 10,123 / 136
+KMCO,Orange,Min Temp ≤ 32°F,Jan 02,Jan 28,99 / 136
+KMCO,Orange,Min Temp ≤ 28°F,Jan 10,Jan 20,52 / 136
+KDAB,Volusia,Min Temp ≤ 60°F,Oct 16,May 15,105 / 105
+KDAB,Volusia,Min Temp ≤ 50°F,Nov 04,Apr 13,105 / 105
+KDAB,Volusia,Min Temp ≤ 40°F,Dec 04,Mar 08,104 / 105
+KDAB,Volusia,Min Temp ≤ 35°F,Dec 22,Feb 15,100 / 105
+KDAB,Volusia,Min Temp ≤ 32°F,Jan 04,Feb 05,87 / 105
+KDAB,Volusia,Min Temp ≤ 28°F,Jan 08,Jan 17,52 / 105
+KSFB,Seminole,Min Temp ≤ 60°F,Oct 16,May 12,79 / 128
+KSFB,Seminole,Min Temp ≤ 50°F,Nov 07,Apr 11,79 / 128
+KSFB,Seminole,Min Temp ≤ 40°F,Dec 07,Mar 02,78 / 128
+KSFB,Seminole,Min Temp ≤ 35°F,Dec 28,Feb 11,71 / 128
+KSFB,Seminole,Min Temp ≤ 32°F,Jan 04,Jan 29,62 / 128
+KSFB,Seminole,Min Temp ≤ 28°F,Jan 07,Jan 17,31 / 128
+KISM,Osceola,Min Temp ≤ 60°F,Oct 14,May 11,69 / 69
+KISM,Osceola,Min Temp ≤ 50°F,Nov 08,Apr 12,69 / 69
+KISM,Osceola,Min Temp ≤ 40°F,Dec 09,Mar 03,68 / 69
+KISM,Osceola,Min Temp ≤ 35°F,Dec 30,Feb 12,62 / 69
+KISM,Osceola,Min Temp ≤ 32°F,Jan 09,Jan 31,55 / 69
+KISM,Osceola,Min Temp ≤ 28°F,Jan 14,Jan 21,29 / 69
+KLEE,Lake,Min Temp ≤ 60°F,Oct 12,May 10,69 / 69
+KLEE,Lake,Min Temp ≤ 50°F,Nov 02,Apr 08,69 / 69
+KLEE,Lake,Min Temp ≤ 40°F,Dec 02,Mar 05,68 / 69
+KLEE,Lake,Min Temp ≤ 35°F,Dec 20,Feb 12,68 / 69
+KLEE,Lake,Min Temp ≤ 32°F,Dec 31,Feb 06,60 / 69
+KLEE,Lake,Min Temp ≤ 28°F,Jan 07,Jan 23,37 / 69
+KMLB,Brevard,Min Temp ≤ 60°F,Oct 19,May 05,89 / 90
+KMLB,Brevard,Min Temp ≤ 50°F,Nov 10,Apr 05,89 / 90
+KMLB,Brevard,Min Temp ≤ 40°F,Dec 11,Feb 23,88 / 90
+KMLB,Brevard,Min Temp ≤ 35°F,Jan 01,Feb 04,76 / 90
+KMLB,Brevard,Min Temp ≤ 32°F,Jan 08,Jan 26,57 / 90
+KMLB,Brevard,Min Temp ≤ 28°F,Jan 15,Jan 17,27 / 90
+KVRB,Indian River,Min Temp ≤ 60°F,Oct 25,May 03,67 / 85
+KVRB,Indian River,Min Temp ≤ 50°F,Nov 19,Apr 05,66 / 85
+KVRB,Indian River,Min Temp ≤ 40°F,Dec 22,Feb 15,65 / 85
+KVRB,Indian River,Min Temp ≤ 35°F,Jan 13,Jan 31,50 / 85
+KVRB,Indian River,Min Temp ≤ 32°F,Jan 17,Jan 27,36 / 85
+KVRB,Indian River,Min Temp ≤ 28°F,Jan 08,Jan 13,10 / 85
+KFPR,St. Lucie,Min Temp ≤ 60°F,Oct 25,May 05,127 / 127
+KFPR,St. Lucie,Min Temp ≤ 50°F,Nov 17,Apr 03,126 / 127
+KFPR,St. Lucie,Min Temp ≤ 40°F,Dec 19,Feb 19,120 / 127
+KFPR,St. Lucie,Min Temp ≤ 35°F,Jan 05,Jan 31,93 / 127
+KFPR,St. Lucie,Min Temp ≤ 32°F,Jan 14,Jan 26,66 / 127
+KFPR,St. Lucie,Min Temp ≤ 28°F,Jan 13,Jan 18,23 / 127
+KORL,Orange,Min Temp ≤ 60°F,Oct 20,May 05,111 / 136
+KORL,Orange,Min Temp ≤ 50°F,Nov 07,Apr 03,111 / 136
+KORL,Orange,Min Temp ≤ 40°F,Dec 06,Feb 28,108 / 136
+KORL,Orange,Min Temp ≤ 35°F,Dec 23,Feb 08,100 / 136
+KORL,Orange,Min Temp ≤ 32°F,Dec 30,Jan 26,78 / 136
+KORL,Orange,Min Temp ≤ 28°F,Jan 10,Jan 21,40 / 136
