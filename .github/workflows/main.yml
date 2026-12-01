@@ -2,7 +2,7 @@ name: Run Colab Notebook Daily
 
 on:
   schedule:
-    # Runs daily at 15:00 UTC (10:00 AM EST / 11:00 AM EDT)
+    # Runs daily at 15:15 UTC (10:15 AM EST / 11:15 AM EDT)
     - cron: '7 15 * * *'
   workflow_dispatch:
 
