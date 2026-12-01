@@ -50,9 +50,13 @@ for module, package in _required_modules.items():
 if _missing_packages:
     subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *_missing_packages])
 
+gc_sheets = None
 if IN_COLAB:
     import gspread
     from google.auth import default
+    auth.authenticate_user()
+    creds, _ = default()
+    gc_sheets = gspread.authorize(creds)
 
 import gspread
 from google.oauth2.service_account import Credentials
