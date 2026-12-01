@@ -3,6 +3,7 @@
 # ==========================================
 
 import os
+import json
 import subprocess
 import sys
 import importlib.util
@@ -27,20 +28,16 @@ else:
     CACHE_DIR = './Weather_Data_Cache'
     print("=> Running outside Colab (e.g., GitHub Actions). Using local cache directory.")
 
-OUTPUT_DIR = './outputs'
 os.makedirs(CACHE_DIR, exist_ok=True)
-os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 _required_modules = {
     "pyarrow": "pyarrow",
     "rasterio": "rasterio",
     "pyproj": "pyproj",
     "shapely": "shapely",
+    "gspread": "gspread",
+    "google.oauth2.service_account": "google-auth",
 }
-if IN_COLAB:
-    _required_modules["gspread"] = "gspread"
-    _required_modules["google.auth"] = "google-auth"
-
 _missing_packages = [
     package for module, package in _required_modules.items()
     if importlib.util.find_spec(module) is None
@@ -48,10 +45,8 @@ _missing_packages = [
 if _missing_packages:
     subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *_missing_packages])
 
-if IN_COLAB:
-    import gspread
-    from google.auth import default
-
+import gspread
+from google.oauth2.service_account import Credentials
 import requests, io, time, datetime, calendar
 import pandas as pd
 import numpy as np
@@ -66,14 +61,28 @@ pd.set_option('future.no_silent_downcasting', True)
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-gc_sheets = None
+# Authenticate Google Account (Colab user auth vs. GitHub Actions Service Account)
+SCOPES = [
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive",
+]
+
 if IN_COLAB:
+    from google.auth import default
     auth.authenticate_user()
     creds, _ = default()
     gc_sheets = gspread.authorize(creds)
-    print("✅ Colab Authentication Successful! Starting Accelerated Data Engine...\n")
 else:
-    print("✅ Headless mode active (skipping Google Sheets auth). Starting Accelerated Data Engine...\n")
+    service_account_json = os.environ.get("GCP_SERVICE_ACCOUNT_JSON")
+    if not service_account_json:
+        raise RuntimeError(
+            "Missing GCP_SERVICE_ACCOUNT_JSON secret/environment variable outside Colab. "
+            "Add your service account JSON to GitHub Secrets and pass it in main.yml."
+        )
+    creds = Credentials.from_service_account_info(json.loads(service_account_json), scopes=SCOPES)
+    gc_sheets = gspread.authorize(creds)
+
+print("✅ Authentication Successful! Starting Accelerated Data Engine...\n")
 
 session = requests.Session()
 retries = Retry(total=5, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
@@ -900,100 +909,76 @@ for df_ref in [combined_stats_df, combined_non_asos_df, climatology_df, frequenc
 for sid in all_station_data: all_station_data[sid].columns = all_station_data[sid].columns.str.replace('_', ' ')
 
 # ==========================================
-# 4. EXPORT CSVs (HEADLESS) & SYNC GOOGLE SHEETS (COLAB)
+# 4. HIGH-SPEED GOOGLE SHEETS UPLOAD (BULK OVERWRITE)
 # ==========================================
 print("\n============================================")
-print("💾 Writing CSV outputs to ./outputs/...")
+print("🚀 Syncing with Google Sheets (High-Speed Bulk Overwrite)...")
 
-summary_exports = {
-    "Max_Heat_Index_Extremes.csv": hi_extremes_df,
-    "Min_Wind_Chill_Extremes.csv": wc_extremes_df,
-    "Climate_Thresholds.csv": combined_stats_df,
-    "Non_ASOS_Thresholds.csv": combined_non_asos_df,
-    "Threshold_Frequencies.csv": frequencies_df,
-    "Regional_Daily_Summary.csv": regional_summary_df,
-    "Annual_Heat_Event_Comparison.csv": annual_event_summary_df,
-}
+def upload_sheet(sheet_name, tab_name, dataframe, incremental=False):
+    if dataframe is None or dataframe.empty: return
+    for attempt in range(3):
+        try:
+            sh = gc_sheets.open(sheet_name)
+            try: ws, created = sh.worksheet(tab_name), False
+            except: ws, created = sh.add_worksheet(title=tab_name, rows=max(100, len(dataframe)+10), cols=max(10, len(dataframe.columns)+2)), True
+            safe_df = dataframe.copy()
+            if len(safe_df.select_dtypes(include=[np.number]).columns):
+                safe_df[safe_df.select_dtypes(include=[np.number]).columns] = safe_df[safe_df.select_dtypes(include=[np.number]).columns].round(0)
 
-for fname, df_out in summary_exports.items():
-    if df_out is not None and not df_out.empty:
-        df_out.to_csv(os.path.join(OUTPUT_DIR, fname), index=False)
-        print(f"    ✅ Saved ./outputs/{fname}")
+            safe_df = safe_df.astype(object).replace([np.inf,-np.inf],np.nan).fillna("")
+            for col in safe_df.columns:
+                if pd.api.types.is_datetime64_any_dtype(dataframe[col]):
+                    safe_df[col] = pd.to_datetime(dataframe[col]).dt.strftime('%Y-%m-%d %H:%M:%S')
 
-for sid, df_st in all_station_data.items():
-    if df_st is not None and not df_st.empty:
-        st_out = df_st.copy()
-        st_out['Date'] = pd.to_datetime(st_out['Date']).dt.strftime('%Y-%m-%d')
-        st_out.to_csv(os.path.join(OUTPUT_DIR, f"{sid}_daily.csv"), index=False)
-        print(f"    ✅ Saved ./outputs/{sid}_daily.csv")
+            values = [safe_df.columns.tolist()] + safe_df.values.tolist()
 
-if IN_COLAB and gc_sheets is not None:
-    print("\n🚀 Syncing with Google Sheets (Colab session)...")
+            if not incremental or created:
+                ws.clear()
+                if ws.row_count < len(values) or ws.col_count < len(values[0]): ws.resize(rows=max(ws.row_count,len(values)), cols=max(ws.col_count,len(values[0])))
+                ws.update(range_name='A1', values=values, value_input_option='USER_ENTERED')
+            else:
+                if ws.col_count < len(safe_df.columns): ws.resize(rows=ws.row_count, cols=len(safe_df.columns))
+                headers = ws.row_values(1)
+                existing_dates = ws.col_values(headers.index('Date') + 1 if 'Date' in headers else 1)
+                row_by_date = {}
+                for row_num, value in enumerate(existing_dates[1:], start=2):
+                    try: row_by_date[pd.Timestamp(value).strftime('%Y-%m-%d')] = row_num
+                    except: pass
+                update_ranges, append_values = [], []
+                for _, row in safe_df.iterrows():
+                    date_value = pd.to_datetime(row.get('Date'), errors='coerce')
+                    if pd.isna(date_value): continue
+                    if row_by_date.get(date_value.strftime('%Y-%m-%d')): update_ranges.append({'range': f'A{row_by_date.get(date_value.strftime("%Y-%m-%d"))}', 'values': [row.tolist()]})
+                    else: append_values.append(row.tolist())
+                if update_ranges: ws.batch_update(update_ranges, value_input_option='USER_ENTERED')
+                if append_values: ws.insert_rows(append_values, row=2, value_input_option='USER_ENTERED')
+            print(f"    ✅ Synced '{tab_name}'" + (" (incremental rows)" if incremental and not created else " (Full Bulk Refresh)"))
+            return
+        except Exception as e:
+            if attempt < 2: time.sleep(4)
+            else: print(f"    ❌ Failed to sync '{tab_name}': {e}")
 
-    def upload_sheet(sheet_name, tab_name, dataframe, incremental=False):
-        if dataframe is None or dataframe.empty: return
-        for attempt in range(3):
-            try:
-                sh = gc_sheets.open(sheet_name)
-                try: ws, created = sh.worksheet(tab_name), False
-                except: ws, created = sh.add_worksheet(title=tab_name, rows=max(100, len(dataframe)+10), cols=max(10, len(dataframe.columns)+2)), True
-                safe_df = dataframe.copy()
-                if len(safe_df.select_dtypes(include=[np.number]).columns):
-                    safe_df[safe_df.select_dtypes(include=[np.number]).columns] = safe_df[safe_df.select_dtypes(include=[np.number]).columns].round(0)
+upload_tasks = []
+master_doc = "KMCO Heat Impact Project Data"
+upload_tasks.append((master_doc, "Max_Heat_Index_Extremes", hi_extremes_df, False))
+upload_tasks.append((master_doc, "Min_Wind_Chill_Extremes", wc_extremes_df, False))
+upload_tasks.append((master_doc, "Climate_Thresholds", combined_stats_df, False))
+upload_tasks.append((master_doc, "Non_ASOS_Thresholds", combined_non_asos_df, False))
+upload_tasks.append((master_doc, "Threshold_Frequencies", frequencies_df, False))
+upload_tasks.append((master_doc, "Regional Daily Summary", regional_summary_df, False))
+upload_tasks.append((master_doc, "Annual Heat Event Comparison", annual_event_summary_df, False))
 
-                safe_df = safe_df.astype(object).replace([np.inf,-np.inf],np.nan).fillna("")
-                for col in safe_df.columns:
-                    if pd.api.types.is_datetime64_any_dtype(dataframe[col]):
-                        safe_df[col] = pd.to_datetime(dataframe[col]).dt.strftime('%Y-%m-%d %H:%M:%S')
+for sid, df in all_station_data.items():
+    upload_df = df.copy()
+    upload_df['Date'] = pd.to_datetime(upload_df['Date']).dt.strftime('%Y-%m-%d')
 
-                values = [safe_df.columns.tolist()] + safe_df.values.tolist()
+    upload_tasks.append((master_doc, sid, upload_df, True))
+    upload_tasks.append((f"{sid} Heat Impact Project Data" if sid != "KSFB" else "KSFB Heat Impact Project Data", "Main Data", upload_df, True))
 
-                if not incremental or created:
-                    ws.clear()
-                    if ws.row_count < len(values) or ws.col_count < len(values[0]): ws.resize(rows=max(ws.row_count,len(values)), cols=max(ws.col_count,len(values[0])))
-                    ws.update(range_name='A1', values=values, value_input_option='USER_ENTERED')
-                else:
-                    if ws.col_count < len(safe_df.columns): ws.resize(rows=ws.row_count, cols=len(safe_df.columns))
-                    headers = ws.row_values(1)
-                    existing_dates = ws.col_values(headers.index('Date') + 1 if 'Date' in headers else 1)
-                    row_by_date = {}
-                    for row_num, value in enumerate(existing_dates[1:], start=2):
-                        try: row_by_date[pd.Timestamp(value).strftime('%Y-%m-%d')] = row_num
-                        except: pass
-                    update_ranges, append_values = [], []
-                    for _, row in safe_df.iterrows():
-                        date_value = pd.to_datetime(row.get('Date'), errors='coerce')
-                        if pd.isna(date_value): continue
-                        if row_by_date.get(date_value.strftime('%Y-%m-%d')): update_ranges.append({'range': f'A{row_by_date.get(date_value.strftime("%Y-%m-%d"))}', 'values': [row.tolist()]})
-                        else: append_values.append(row.tolist())
-                    if update_ranges: ws.batch_update(update_ranges, value_input_option='USER_ENTERED')
-                    if append_values: ws.insert_rows(append_values, row=2, value_input_option='USER_ENTERED')
-                print(f"    ✅ Synced '{tab_name}'" + (" (incremental rows)" if incremental and not created else " (Full Bulk Refresh)"))
-                return
-            except Exception as e:
-                if attempt < 2: time.sleep(4)
-                else: print(f"    ❌ Failed to sync '{tab_name}': {e}")
+first_run_today = not os.path.exists(os.path.join(CACHE_DIR, f"{TODAY_LOCAL.strftime('%Y%m%d')}_frequencies.pkl.tmp"))
 
-    upload_tasks = []
-    master_doc = "KMCO Heat Impact Project Data"
-    upload_tasks.append((master_doc, "Max_Heat_Index_Extremes", hi_extremes_df, False))
-    upload_tasks.append((master_doc, "Min_Wind_Chill_Extremes", wc_extremes_df, False))
-    upload_tasks.append((master_doc, "Climate_Thresholds", combined_stats_df, False))
-    upload_tasks.append((master_doc, "Non_ASOS_Thresholds", combined_non_asos_df, False))
-    upload_tasks.append((master_doc, "Threshold_Frequencies", frequencies_df, False))
-    upload_tasks.append((master_doc, "Regional Daily Summary", regional_summary_df, False))
-    upload_tasks.append((master_doc, "Annual Heat Event Comparison", annual_event_summary_df, False))
+for doc, tab, data, *opts in [task for task in upload_tasks if task[1] not in ["Max_Heat_Index_Extremes", "Min_Wind_Chill_Extremes", "Climate_Thresholds", "Non_ASOS_Thresholds", "Threshold_Frequencies"] or first_run_today]:
+    upload_sheet(doc, tab, data, incremental=opts[0] if opts else False)
+    time.sleep(0.25)
 
-    for sid, df in all_station_data.items():
-        upload_df = df.copy()
-        upload_df['Date'] = pd.to_datetime(upload_df['Date']).dt.strftime('%Y-%m-%d')
-        upload_tasks.append((master_doc, sid, upload_df, True))
-        upload_tasks.append((f"{sid} Heat Impact Project Data" if sid != "KSFB" else "KSFB Heat Impact Project Data", "Main Data", upload_df, True))
-
-    first_run_today = not os.path.exists(os.path.join(CACHE_DIR, f"{TODAY_LOCAL.strftime('%Y%m%d')}_frequencies.pkl.tmp"))
-
-    for doc, tab, data, *opts in [task for task in upload_tasks if task[1] not in ["Max_Heat_Index_Extremes", "Min_Wind_Chill_Extremes", "Climate_Thresholds", "Non_ASOS_Thresholds", "Threshold_Frequencies"] or first_run_today]:
-        upload_sheet(doc, tab, data, incremental=opts[0] if opts else False)
-        time.sleep(0.25)
-
-print("\n✅ CELL 1 COMPLETE! CSV outputs saved to ./outputs/.")
+print("\n✅ CELL 1 COMPLETE! All historical data cached & live updates synced.")
