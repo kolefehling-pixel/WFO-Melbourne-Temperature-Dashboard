@@ -675,11 +675,12 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
             html += f'<div id="{group_id}-{s}" class="sub-tab-content {group_id}-content" style="display: {"block" if i == 0 else "none"};">'
             stn_df = df[df['Station'] == s].drop(columns=['Station', 'County'], errors='ignore')
 
-            if is_clim and 'Variable' in stn_df.columns:
+           if is_clim and 'Variable' in stn_df.columns:
                 for var in stn_df['Variable'].unique():
                     var_df = stn_df[stn_df['Variable'] == var].drop(columns=['Variable'], errors='ignore')
                     if not var_df.empty:
-                        html += f"<h5 style='color:{"#d9534f" if 'Max' in var else "#5bc0de"}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>" + var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
+                        var_color = '#d9534f' if 'Max' in str(var) else '#5bc0de'
+                        html += f"<h5 style='color:{var_color}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>" + var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
             elif is_freq and 'Period' in stn_df.columns:
                 for period in stn_df['Period'].unique():
                     per_df = stn_df[stn_df['Period'] == period].drop(columns=['Period'], errors='ignore')
