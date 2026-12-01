@@ -6,6 +6,9 @@ on:
     - cron: '0 15 * * *'
   workflow_dispatch: # Allows you to trigger a manual test run anytime
 
+permissions:
+  contents: write
+
 jobs:
   execute-notebook:
     runs-on: ubuntu-latest
@@ -24,7 +27,15 @@ jobs:
           pip install -r requirements.txt
 
       - name: Execute notebook
-        env:
-          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
         run: |
           jupyter nbconvert --to notebook --execute --inplace *.ipynb
+
+      - name: Commit and push CSV outputs
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add outputs/
+          if ! git diff --staged --quiet; then
+            git commit -m "Update daily climate CSV outputs"
+            git push
+          fi
