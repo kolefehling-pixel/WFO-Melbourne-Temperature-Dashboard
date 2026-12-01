@@ -1203,12 +1203,12 @@ window.addEventListener('load', function() {
     </style>
     """
 
-    unified_html = f"""<!DOCTYPE html>
+   unified_html = """<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8" />
     <title>WFO Melbourne Temperature Dashboard</title>
-    {page_styles}
+    __PAGE_STYLES__
 </head>
 <body>
     <div class="page-wrapper">
@@ -1222,7 +1222,7 @@ window.addEventListener('load', function() {
                 <button class="btn-reset" onclick="resetDateSearch()">Clear</button>
             </div>
             <div class="chart-wrapper">
-                {m_html}
+                __MAIN_CHART__
             </div>
             <div class="summary-footer">
                 <div id="summary-box"><b>Calculating Statistical Summary...</b></div>
@@ -1232,7 +1232,7 @@ window.addEventListener('load', function() {
         <div class="feature-section">
             <h2 class="matrix-title">Annual Heat-Event Comparison by Station</h2>
             <p class="p-note">Annual totals and streak metrics summarize heat exposure, warm nights, dewpoint exposure, temperature departures, and degree days. Interpret incomplete current-year totals as year-to-date.</p>
-            {annual_event_html}
+            __ANNUAL_EVENT_HTML__
         </div>
 
         <div class="section-divider"></div>
@@ -1244,7 +1244,7 @@ window.addEventListener('load', function() {
                 <b>Upper Air Sounding Proxy:</b> 500 hPa heights are computed via the closest weather balloon launch site mapped in the configuration.<br>
                 <b>Statistical Rigor:</b> Cell labels display both the Pearson correlation (<b>r</b>) and the exact P-Value (<b>p</b>). Relationships with <b>p ≤ 0.05</b> denote statistically robust signals. Use the dropdown below to switch analyzing sites.
             </p>
-            {p_html}
+            __CORR_MATRIX_HTML__
 
             <br><br>
             <h2 class="matrix-title">Historical Climate Data & Thresholds</h2>
@@ -1259,83 +1259,56 @@ window.addEventListener('load', function() {
 
             <div id="tab-climate" class="tab-content" style="display: block;">
                 <h3 style="color:#1e3a8a; margin-top:0;">Historical Climate Thresholds (ASOS)</h3>
-                {html_clim_thresh}
+                __CLIM_THRESH__
                 <br><br>
                 <h3 style="color:#1e3a8a; margin-top:0;">Historical Climate Thresholds (Supplemental Sites)</h3>
-                {html_non_asos}
+                __NON_ASOS__
             </div>
 
             <div id="tab-freq" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">Temperature Threshold Frequencies (Counts & Percentages)</h3>
-                {html_freq}
+                __FREQ_HTML__
             </div>
 
             <div id="tab-clim-max" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">1991-2020 Daily Climatology Percentiles (Max Temp)</h3>
-                {html_climatology_max}
+                __CLIM_MAX__
             </div>
 
             <div id="tab-clim-min" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">1991-2020 Daily Climatology Percentiles (Min Temp)</h3>
-                {html_climatology_min}
+                __CLIM_MIN__
             </div>
 
             <div id="tab-hi-ext" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">Maximum Heat Index Extremes (Since 1952)</h3>
-                {html_hi_ext}
+                __HI_EXT__
             </div>
 
             <div id="tab-wc-ext" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">Minimum Wind Chill Extremes (Since 1952)</h3>
-                {html_wc_ext}
+                __WC_EXT__
             </div>
         </div>
     </div>
-    {js_code}
+    __JS_CODE__
 </body>
 </html>"""
-
-    print(f"\nCompressing payload ({time.time() - t0:.1f}s elapsed)...")
-    minified_html = "\n".join([line.strip() for line in unified_html.split("\n") if line.strip() != ""])
-
-    bytes_io = io.BytesIO()
-    with gzip.GzipFile(fileobj=bytes_io, mode='wb', compresslevel=6) as f_out:
-        f_out.write(minified_html.encode('utf-8'))
-    compressed_b64_str = base64.b64encode(bytes_io.getvalue()).decode('utf-8')
-
-    bootstrap_wrapper = f"""<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <title>Loading Temperature Analytics System...</title>
-    <style>
-        body {{ font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #f4f6f9; color: #333; margin:0; }}
-        .loader {{ border: 5px solid #f3f3f3; border-top: 5px solid #1e3a8a; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin-bottom: 15px; }}
-        @keyframes spin {{ 0% {{ transform: rotate(0deg); }} 100% {{ transform: rotate(360deg); }} }}
-    </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
-</head>
-<body>
-    <div id="loader-ui" style="display:flex; flex-direction:column; align-items:center;">
-        <div class="loader"></div>
-        <div id="status">Decompressing multi-decade operational metrics...</div>
-    </div>
-    <script>
-        setTimeout(function() {{
-            try {{
-                var data = pako.ungzip(new Uint8Array(atob("{compressed_b64_str}").split('').map(function(x){{ return x.charCodeAt(0); }})), {{ to: 'string' }});
-                document.open(); document.write(data); document.close();
-            }} catch(e) {{
-                document.getElementById('status').innerHTML = "❌ Browser decompression error: " + e;
-            }}
-        }}, 50);
-    </script>
-</body>
-</html>"""
-
-    with open(out_html_path, "w", encoding="utf-8") as f:
-        f.write(bootstrap_wrapper)
-    print(f"✅ Wrote {out_html_path} ({time.time() - t0:.1f}s total).")
+    unified_html = (
+        unified_html
+        .replace("__PAGE_STYLES__", page_styles)
+        .replace("__MAIN_CHART__", m_html)
+        .replace("__ANNUAL_EVENT_HTML__", annual_event_html)
+        .replace("__CORR_MATRIX_HTML__", p_html)
+        .replace("__CLIM_THRESH__", html_clim_thresh)
+        .replace("__NON_ASOS__", html_non_asos)
+        .replace("__FREQ_HTML__", html_freq)
+        .replace("__CLIM_MAX__", html_climatology_max)
+        .replace("__CLIM_MIN__", html_climatology_min)
+        .replace("__HI_EXT__", html_hi_ext)
+        .replace("__WC_EXT__", html_wc_ext)
+        .replace("__JS_CODE__", js_code)
+    )
 
 
 if __name__ == "__main__":
