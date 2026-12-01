@@ -1,9 +1,8 @@
 # ==========================================
-# CELL 1: SETUP, INCREMENTAL PROCESSING, & EXPORT
+# WFO MELBOURNE TEMPERATURE DASHBOARD (HEADLESS / COLAB)
 # ==========================================
 
 import os
-import json
 import subprocess
 import sys
 import importlib.util
@@ -28,7 +27,9 @@ else:
     CACHE_DIR = './Weather_Data_Cache'
     print("=> Running outside Colab (e.g., GitHub Actions). Using local cache directory.")
 
+OUTPUT_DIR = './outputs'
 os.makedirs(CACHE_DIR, exist_ok=True)
+os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 _required_modules = {
     "pyarrow": "pyarrow",
@@ -41,25 +42,16 @@ if IN_COLAB:
     _required_modules["google.auth"] = "google-auth"
 
 _missing_packages = []
-for module, package in _required_modules.items():
+for _module, _package in _required_modules.items():
     try:
-        if importlib.util.find_spec(module) is None:
-            _missing_packages.append(package)
+        if importlib.util.find_spec(_module) is None:
+            _missing_packages.append(_package)
     except ModuleNotFoundError:
-        _missing_packages.append(package)
+        _missing_packages.append(_package)
+
 if _missing_packages:
     subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *_missing_packages])
 
-gc_sheets = None
-if IN_COLAB:
-    import gspread
-    from google.auth import default
-    auth.authenticate_user()
-    creds, _ = default()
-    gc_sheets = gspread.authorize(creds)
-
-import gspread
-from google.oauth2.service_account import Credentials
 import requests, io, time, datetime, calendar
 import pandas as pd
 import numpy as np
@@ -74,37 +66,27 @@ pd.set_option('future.no_silent_downcasting', True)
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# Authenticate Google Account (Colab user auth vs. GitHub Actions Service Account)
-SCOPES = [
-    "https://www.googleapis.com/auth/spreadsheets",
-    "https://www.googleapis.com/auth/drive",
-]
-
+gc_sheets = None
 if IN_COLAB:
+    import gspread
     from google.auth import default
     auth.authenticate_user()
     creds, _ = default()
     gc_sheets = gspread.authorize(creds)
+    print("✅ Colab Authentication Successful! Starting Accelerated Data Engine...\n")
 else:
-    service_account_json = os.environ.get("GCP_SERVICE_ACCOUNT_JSON")
-    if not service_account_json:
-        raise RuntimeError(
-            "Missing GCP_SERVICE_ACCOUNT_JSON secret/environment variable outside Colab. "
-            "Add your service account JSON to GitHub Secrets and pass it in main.yml."
-        )
-    creds = Credentials.from_service_account_info(json.loads(service_account_json), scopes=SCOPES)
-    gc_sheets = gspread.authorize(creds)
-
-print("✅ Authentication Successful! Starting Accelerated Data Engine...\n")
+    print("✅ Headless mode active (skipping Google Sheets auth). Starting Accelerated Data Engine...\n")
 
 session = requests.Session()
 retries = Retry(total=5, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
 session.mount('https://', HTTPAdapter(max_retries=retries, pool_connections=50, pool_maxsize=50))
 
 OVERLAP_DAYS = 0
+RECENT_DAYS = 5
 # ⚡ CACHE BUSTER: Bumped to v7 to clear the corrupted 11/04 Extreme HeatRisk data
 CACHE_VERSION = "incremental_v7"
 TODAY_LOCAL = pd.Timestamp.now("America/New_York").normalize().tz_localize(None)
+FAST_CUTOFF = TODAY_LOCAL - pd.Timedelta(days=RECENT_DAYS)
 
 def _read_pickle(path, columns=None):
     if os.path.exists(path):
@@ -133,11 +115,12 @@ def incremental_acis_daily(sid, cfg, cache_suffix="acis_daily"):
     cache_path = os.path.join(CACHE_DIR, f"{sid}_{cache_suffix}_{CACHE_VERSION}.pkl")
     old = _read_pickle(cache_path, ["Date", "Official_Max_Temp", "Official_Min_Temp"])
     today = pd.Timestamp.now("America/New_York").date()
-    if old.empty: start_text = "por"
+    if old.empty:
+        start_text = "por"
     else:
         old["Date"] = pd.to_datetime(old["Date"], errors="coerce").dt.tz_localize(None).dt.normalize()
         latest = old["Date"].max()
-        start = max(datetime.date(1900, 1, 1), (latest - pd.Timedelta(days=OVERLAP_DAYS)).date())
+        start = max(datetime.date(1900, 1, 1), (latest - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS))).date())
         start_text = start.isoformat()
     raw_sid = cfg.get("ghcn") or (sid[1:] if sid.startswith("K") else sid)
     payload = {"sid": raw_sid, "sdate": start_text, "edate": today.isoformat(), "elems": [{"name": "maxt", "units": "F"}, {"name": "mint", "units": "F"}]}
@@ -219,7 +202,7 @@ def fetch_iem_hi_wc_extremes(stations_dict, start_year=1952, end_year=2026, min_
                 df['Date/Time (Eastern)'] = pd.to_datetime(df['Date/Time (Eastern)'], errors='coerce')
                 latest = df['Date/Time (Eastern)'].max()
                 if pd.notna(latest):
-                    refresh_start = max(pd.Timestamp(start_year, 1, 1), latest - pd.Timedelta(days=OVERLAP_DAYS))
+                    refresh_start = max(pd.Timestamp(start_year, 1, 1), latest - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS)))
                     refresh_end = pd.Timestamp.now('America/New_York').tz_localize(None)
                     url = f"https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station={raw_sid}&data=tmpf&data=dwpf&data=relh&data=sknt&year1={refresh_start.year}&month1={refresh_start.month}&day1={refresh_start.day}&year2={refresh_end.year}&month2={refresh_end.month}&day2={refresh_end.day}&tz=America/New_York&format=onlycomma"
                     response = session.get(url, timeout=45)
@@ -427,7 +410,8 @@ def get_live_awc_data(station_id, hours_back=72):
     except: return pd.DataFrame()
 
 def fetch_cached_asos_data(sid, start_year, end_year):
-    cache_file, archive_cutoff = os.path.join(CACHE_DIR, f"{sid}_asos_hourly_cache.pkl"), pd.Timestamp.now('America/New_York').tz_localize(None) - pd.Timedelta(days=OVERLAP_DAYS)
+    cache_file = os.path.join(CACHE_DIR, f"{sid}_asos_hourly_cache.pkl")
+    archive_cutoff = pd.Timestamp.now('America/New_York').tz_localize(None) - pd.Timedelta(days=OVERLAP_DAYS)
     def fetch_range(start_dt, end_dt):
         try:
             r = session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station={sid[1:]}&data=tmpf&data=dwpf&data=relh&data=sknt&data=drct&data=skyc1&data=metar&year1={start_dt.year}&month1={start_dt.month}&day1={start_dt.day}&year2={end_dt.year}&month2={end_dt.month}&day2={end_dt.day}&tz=America/New_York&format=onlycomma", timeout=90)
@@ -442,13 +426,20 @@ def fetch_cached_asos_data(sid, start_year, end_year):
             if 'metar' not in out: out['metar'] = ''
             return out[['datetime','temp_f','dew_f','RH','wind_kts','wind_dir','skyc1','metar']].dropna(subset=['datetime','temp_f','dew_f'])
         except: return pd.DataFrame()
+
+    cached = pd.DataFrame(columns=['datetime','temp_f','dew_f','RH','wind_kts','wind_dir','skyc1','metar'])
     if os.path.exists(cache_file):
         cached = pd.read_pickle(cache_file)
         cached['datetime'] = pd.to_datetime(cached['datetime'], errors='coerce')
-        if pd.isna(cached['datetime'].max()): cached = pd.DataFrame()
-        elif max(pd.Timestamp(start_year,1,1), cached['datetime'].max() - pd.Timedelta(days=OVERLAP_DAYS)) <= archive_cutoff:
-            fresh = fetch_range(max(pd.Timestamp(start_year,1,1), cached['datetime'].max() - pd.Timedelta(days=OVERLAP_DAYS)), archive_cutoff)
-            if not fresh.empty: _save_pickle(pd.concat([cached, fresh], ignore_index=True).drop_duplicates('datetime', keep='last').sort_values('datetime').reset_index(drop=True), cache_file)
+        if pd.isna(cached['datetime'].max()):
+            cached = pd.DataFrame()
+        else:
+            start_dt = max(pd.Timestamp(start_year, 1, 1), cached['datetime'].max() - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS)))
+            if start_dt <= archive_cutoff:
+                fresh = fetch_range(start_dt, archive_cutoff)
+                if not fresh.empty:
+                    cached = pd.concat([cached, fresh], ignore_index=True).drop_duplicates('datetime', keep='last').sort_values('datetime').reset_index(drop=True)
+                    _save_pickle(cached, cache_file)
     else:
         chunks = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
@@ -456,8 +447,11 @@ def fetch_cached_asos_data(sid, start_year, end_year):
                 if result is not None and not result.empty: chunks.append(result)
         cached = pd.concat(chunks, ignore_index=True).drop_duplicates('datetime', keep='last').sort_values('datetime').reset_index(drop=True) if chunks else pd.DataFrame(columns=['datetime','temp_f','dew_f','RH','wind_kts','wind_dir','skyc1','metar'])
         if not cached.empty: _save_pickle(cached, cache_file)
+
     live_df = get_live_awc_data(sid, hours_back=72)
-    return pd.concat([pd.read_pickle(cache_file) if os.path.exists(cache_file) else cached, live_df], ignore_index=True).drop_duplicates(subset=['datetime'], keep='last').sort_values('datetime').reset_index(drop=True) if not live_df.empty else (pd.read_pickle(cache_file) if os.path.exists(cache_file) else cached)
+    if not live_df.empty:
+        return pd.concat([cached, live_df], ignore_index=True).drop_duplicates(subset=['datetime'], keep='last').sort_values('datetime').reset_index(drop=True)
+    return cached
 
 def fetch_iem_realtime_500mb_heights(sy, ey, station="KXMR"):
     cache_path = os.path.join(CACHE_DIR, f"hgt_500mb_{station}_{CACHE_VERSION}.pkl")
@@ -472,31 +466,38 @@ def fetch_iem_realtime_500mb_heights(sy, ey, station="KXMR"):
         raw['HGT_500mb'] = pd.to_numeric(raw['height_m'], errors='coerce')
         return raw.dropna(subset=['HGT_500mb']).groupby('Date')['HGT_500mb'].mean().reset_index()
     if cached.empty:
-        pieces=[]
+        pieces = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-            for part in ex.map(lambda yr: parse_hgt(session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/raob.py?station={station}&sts={yr}-01-01T00%3A00&ets={yr}-12-31T23%3A59",timeout=60).text) if session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/raob.py?station={station}&sts={yr}-01-01T00%3A00&ets={yr}-12-31T23%3A59",timeout=60).status_code==200 else pd.DataFrame(), range(sy,ey+1)):
+            def _fetch_raob_yr(yr):
+                r = session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/raob.py?station={station}&sts={yr}-01-01T00%3A00&ets={yr}-12-31T23%3A59", timeout=60)
+                return parse_hgt(r.text) if r.status_code == 200 else pd.DataFrame()
+            for part in ex.map(_fetch_raob_yr, range(sy, ey + 1)):
                 if part is not None and not part.empty: pieces.append(part)
-        cached = pd.concat(pieces,ignore_index=True) if pieces else pd.DataFrame(columns=['Date','HGT_500mb'])
+        cached = pd.concat(pieces, ignore_index=True) if pieces else pd.DataFrame(columns=['Date','HGT_500mb'])
     else:
-        cached['Date'] = pd.to_datetime(cached['Date'],errors='coerce').dt.tz_localize(None).dt.normalize()
-        if pd.notna(cached['Date'].max()) and max(pd.Timestamp(sy,1,1),cached['Date'].max()-pd.Timedelta(days=OVERLAP_DAYS)) <= pd.Timestamp.now('America/New_York').tz_localize(None):
+        cached['Date'] = pd.to_datetime(cached['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
+        if pd.notna(cached['Date'].max()) and max(pd.Timestamp(sy, 1, 1), cached['Date'].max() - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS))) <= pd.Timestamp.now('America/New_York').tz_localize(None):
             try:
-                r = session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/raob.py?station={station}&sts={max(pd.Timestamp(sy,1,1),cached['Date'].max()-pd.Timedelta(days=OVERLAP_DAYS)):%Y-%m-%d}T00%3A00&ets={pd.Timestamp.now('America/New_York').tz_localize(None):%Y-%m-%d}T23%3A59",timeout=60)
-                if r.status_code==200 and not parse_hgt(r.text).empty: cached=pd.concat([cached,parse_hgt(r.text)],ignore_index=True)
+                start_raob = max(pd.Timestamp(sy, 1, 1), cached['Date'].max() - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS)))
+                end_raob = pd.Timestamp.now('America/New_York').tz_localize(None)
+                r = session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/raob.py?station={station}&sts={start_raob:%Y-%m-%d}T00%3A00&ets={end_raob:%Y-%m-%d}T23%3A59", timeout=60)
+                if r.status_code == 200 and not parse_hgt(r.text).empty:
+                    cached = pd.concat([cached, parse_hgt(r.text)], ignore_index=True)
             except: pass
     if not cached.empty:
-        cached['Date'] = pd.to_datetime(cached['Date'],errors='coerce').dt.tz_localize(None).dt.normalize()
-        cached = cached.dropna(subset=['Date']).drop_duplicates('Date',keep='last').sort_values('Date').reset_index(drop=True)
-        _save_pickle(cached,cache_path)
+        cached['Date'] = pd.to_datetime(cached['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
+        cached = cached.dropna(subset=['Date']).drop_duplicates('Date', keep='last').sort_values('Date').reset_index(drop=True)
+        _save_pickle(cached, cache_path)
         result = cached.set_index('Date').resample('D').mean()
-        result['HGT_500mb'] = result['HGT_500mb'].interpolate(method='linear',limit=30)
+        result['HGT_500mb'] = result['HGT_500mb'].interpolate(method='linear', limit=30)
         return result.reset_index()
     return pd.DataFrame(columns=['Date','HGT_500mb'])
 
 def fetch_soil_moisture(lat, lon, sy, ey, station_id=None):
     path = os.path.join(CACHE_DIR, f"{station_id or str(lat)+'_'+str(lon)}_soil_{CACHE_VERSION}.pkl")
     old = _read_pickle(path, ['Date','Soil_Moisture'])
-    today, start = pd.Timestamp.now('America/New_York').date(), datetime.date(sy,1,1) if old.empty else max(datetime.date(sy,1,1), (pd.to_datetime(old['Date']).max()-pd.Timedelta(days=OVERLAP_DAYS)).date())
+    today = pd.Timestamp.now('America/New_York').date()
+    start = datetime.date(sy, 1, 1) if old.empty else max(datetime.date(sy, 1, 1), (pd.to_datetime(old['Date']).max() - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS))).date())
     if start <= today:
         try:
             fresh = pd.DataFrame(list(session.get(f"https://power.larc.nasa.gov/api/temporal/daily/point?parameters=GWETROOT&community=RE&longitude={lon}&latitude={lat}&start={start:%Y%m%d}&end={today:%Y%m%d}&format=JSON", timeout=60).json()['properties']['parameter']['GWETROOT'].items()), columns=['Date_Str','Soil_Moisture'])
@@ -507,37 +508,40 @@ def fetch_soil_moisture(lat, lon, sy, ey, station_id=None):
     return old
 
 def fetch_ndbc_buoy_direct(sy, ey, buoy='41009'):
-    cache_path = os.path.join(CACHE_DIR,f"buoy_{buoy}_{CACHE_VERSION}.pkl")
-    cached = _read_pickle(cache_path,['Date','Buoy_SST','Buoy_ATMP'])
-    def fetch_period(start_utc,end_utc):
+    cache_path = os.path.join(CACHE_DIR, f"buoy_{buoy}_{CACHE_VERSION}.pkl")
+    cached = _read_pickle(cache_path, ['Date','Buoy_SST','Buoy_ATMP'])
+    def fetch_period(start_utc, end_utc):
         try:
-            response = session.get(f"https://coastwatch.pfeg.noaa.gov/erddap/tabledap/cwwcNDBCMet.csvp?time,wtmp,atmp,station&station=%22{buoy}%22&time%3E%3D{start_utc}&time%3C%3D{end_utc}",timeout=60)
-            if response.status_code!=200: return pd.DataFrame()
+            response = session.get(f"https://coastwatch.pfeg.noaa.gov/erddap/tabledap/cwwcNDBCMet.csvp?time,wtmp,atmp,station&station=%22{buoy}%22&time%3E%3D{start_utc}&time%3C%3D{end_utc}", timeout=60)
+            if response.status_code != 200: return pd.DataFrame()
             raw = pd.read_csv(io.StringIO(response.text))
             if raw.empty: return pd.DataFrame()
             raw.columns = [c.split(' ')[0].strip() for c in raw.columns]
-            raw['Date'] = pd.to_datetime(pd.to_datetime(raw['time'],utc=True).dt.tz_convert('America/New_York').dt.date)
-            raw['wtmp'], raw['atmp'] = pd.to_numeric(raw['wtmp'],errors='coerce'), pd.to_numeric(raw['atmp'],errors='coerce')
+            raw['Date'] = pd.to_datetime(pd.to_datetime(raw['time'], utc=True).dt.tz_convert('America/New_York').dt.date)
+            raw['wtmp'], raw['atmp'] = pd.to_numeric(raw['wtmp'], errors='coerce'), pd.to_numeric(raw['atmp'], errors='coerce')
             daily = raw.dropna(subset=['wtmp','atmp']).groupby('Date')[['wtmp','atmp']].mean().reset_index()
             daily['Buoy_SST'], daily['Buoy_ATMP'] = daily['wtmp']*1.8+32, daily['atmp']*1.8+32
             return daily[['Date','Buoy_SST','Buoy_ATMP']]
         except: return pd.DataFrame(columns=['Date','Buoy_SST','Buoy_ATMP'])
 
     if cached.empty:
-        parts=[]
+        parts = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-            for part in ex.map(lambda yr: fetch_period(f"{yr}-01-01T00:00:00Z", f"{yr}-12-31T23:59:59Z"), range(sy,ey+1)):
+            for part in ex.map(lambda yr: fetch_period(f"{yr}-01-01T00:00:00Z", f"{yr}-12-31T23:59:59Z"), range(sy, ey + 1)):
                 if part is not None and not part.empty: parts.append(part)
-        cached = pd.concat(parts,ignore_index=True) if parts else pd.DataFrame(columns=['Date','Buoy_SST','Buoy_ATMP'])
+        cached = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=['Date','Buoy_SST','Buoy_ATMP'])
     else:
-        cached['Date'] = pd.to_datetime(cached['Date'],errors='coerce').dt.tz_localize(None).dt.normalize()
+        cached['Date'] = pd.to_datetime(cached['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
         if pd.notna(cached['Date'].max()):
-            fresh = fetch_period(max(pd.Timestamp(sy,1,1),cached['Date'].max()-pd.Timedelta(days=OVERLAP_DAYS)).tz_localize('America/New_York').tz_convert('UTC').strftime('%Y-%m-%dT%H:%M:%SZ'), pd.Timestamp.now(tz='UTC').strftime('%Y-%m-%dT%H:%M:%SZ'))
-            if not fresh.empty: cached = pd.concat([cached,fresh],ignore_index=True)
+            fresh = fetch_period(
+                max(pd.Timestamp(sy, 1, 1), cached['Date'].max() - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS))).tz_localize('America/New_York').tz_convert('UTC').strftime('%Y-%m-%dT%H:%M:%SZ'),
+                pd.Timestamp.now(tz='UTC').strftime('%Y-%m-%dT%H:%M:%SZ')
+            )
+            if not fresh.empty: cached = pd.concat([cached, fresh], ignore_index=True)
     if not cached.empty:
-        cached['Date'] = pd.to_datetime(cached['Date'],errors='coerce').dt.tz_localize(None).dt.normalize()
-        cached = cached.dropna(subset=['Date']).drop_duplicates('Date',keep='last').sort_values('Date').reset_index(drop=True)
-        _save_pickle(cached,cache_path)
+        cached['Date'] = pd.to_datetime(cached['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
+        cached = cached.dropna(subset=['Date']).drop_duplicates('Date', keep='last').sort_values('Date').reset_index(drop=True)
+        _save_pickle(cached, cache_path)
     return cached
 
 def fetch_dynamic_wpc_heatrisk(ghcn_id, sy, ey):
@@ -579,8 +583,9 @@ def backfill_wpc_archive_geotiffs(stations_dict, start_year=2026):
     session_hr = requests.Session()
     session_hr.headers.update({"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
     eastern_now = pd.Timestamp.now('America/New_York')
-    start_date, end_date = max(datetime.date(start_year, 1, 1), (eastern_now - datetime.timedelta(days=OVERLAP_DAYS + 1)).date()), eastern_now.date()
-    recent_dates = {(end_date - datetime.timedelta(days=i)).strftime('%Y-%m-%d') for i in range(OVERLAP_DAYS + 1)}
+    start_date = max(datetime.date(start_year, 1, 1), (eastern_now - datetime.timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS) + 1)).date())
+    end_date = eastern_now.date()
+    recent_dates = {(end_date - datetime.timedelta(days=i)).strftime('%Y-%m-%d') for i in range(max(OVERLAP_DAYS, RECENT_DAYS) + 1)}
 
     def upsert_value(sid, d_str, value):
         csv_data[sid]['df'] = pd.concat([csv_data[sid]['df'][csv_data[sid]['df']['Standard_Date'].ne(d_str)] if not csv_data[sid]['df'].empty and 'Standard_Date' in csv_data[sid]['df'].columns else csv_data[sid]['df'], pd.DataFrame([{'Date': pd.Timestamp(d_str), 'HeatRisk': int(round(float(value))), 'Standard_Date': d_str}])], ignore_index=True)
@@ -734,9 +739,9 @@ def apply_daily_rollups(cfg, df, daily_acis, sid, hr_df, hr_local_mem=None, star
 # ==========================================
 cur_yr = datetime.datetime.now().year
 try:
-    alert_cache = os.path.join(CACHE_DIR, f"MLB_VTEC_alerts_v7.pkl")
+    alert_cache = os.path.join(CACHE_DIR, "MLB_VTEC_alerts_v7.pkl")
     old_alerts = _read_pickle(alert_cache)
-    alert_start = pd.to_datetime(old_alerts['issued'], errors='coerce').max().date() if not old_alerts.empty and 'issued' in old_alerts.columns else datetime.date(2005,1,1)
+    alert_start = (pd.to_datetime(old_alerts['issued'], errors='coerce').max().date() - datetime.timedelta(days=RECENT_DAYS)) if not old_alerts.empty and 'issued' in old_alerts.columns else datetime.date(2005, 1, 1)
     alert_end = pd.Timestamp.now('America/New_York').date()
     response = session.get(f"https://mesonet.agron.iastate.edu/cgi-bin/request/gis/watchwarn.py?wfo=MLB&accept=csv&year1={alert_start.year}&month1={alert_start.month}&day1={alert_start.day}&year2={alert_end.year}&month2={alert_end.month}&day2={alert_end.day}", timeout=90)
     response.raise_for_status()
@@ -800,13 +805,13 @@ climatology_df = cached_historical_run("clim_1991_2020.pkl", calculate_1991_2020
 def get_daily_summary(cache_name, func, *args, **kwargs):
     path = os.path.join(CACHE_DIR, f"{TODAY_LOCAL.strftime('%Y%m%d')}_{cache_name}")
     if os.path.exists(path): return pd.read_pickle(path)
-    print(f"⏳ Computing {cache_name} (First run of the day)...")
+    existing = [f for f in os.listdir(CACHE_DIR) if f.endswith(f"_{cache_name}")]
+    if existing:
+        existing.sort(reverse=True)
+        return pd.read_pickle(os.path.join(CACHE_DIR, existing[0]))
+    print(f"⏳ Computing {cache_name} (Initial cache build)...")
     res = func(*args, **kwargs)
     if res is not None:
-        for f in os.listdir(CACHE_DIR):
-            if f.endswith(cache_name) and f != f"{TODAY_LOCAL.strftime('%Y%m%d')}_{cache_name}":
-                try: os.remove(os.path.join(CACHE_DIR, f))
-                except: pass
         _save_pickle(res, path)
     return res
 
@@ -817,21 +822,32 @@ hi_extremes_df, wc_extremes_df = extremes_tuple if extremes_tuple else (pd.DataF
 combined_stats_df = get_daily_summary("stats_asos.pkl", lambda: pd.concat([fetch_and_calc_fixed_thresholds(STATIONS, True), fetch_and_calc_fixed_thresholds(STATIONS, False)], ignore_index=True))
 combined_non_asos_df = get_daily_summary("stats_non_asos.pkl", lambda: pd.concat([fetch_and_calc_fixed_thresholds(NON_ASOS_STATIONS, True), fetch_and_calc_fixed_thresholds(NON_ASOS_STATIONS, False)], ignore_index=True))
 
-hgt_500mb_data = fetch_iem_realtime_500mb_heights(2005, cur_yr)
-mem_csv_data = backfill_wpc_archive_geotiffs(STATIONS, 2026)
+def get_recent_or_full_start(cache_filename, full_start_year=2005):
+    return FAST_CUTOFF.year if os.path.exists(os.path.join(CACHE_DIR, cache_filename)) else full_start_year
+
+hgt_500mb_data = fetch_iem_realtime_500mb_heights(get_recent_or_full_start(f"hgt_500mb_KXMR_{CACHE_VERSION}.pkl"), cur_yr)
+mem_csv_data = backfill_wpc_archive_geotiffs(STATIONS, cur_yr)
 
 for sid, cfg in STATIONS.items():
     print(f"\n[{sid}] Compiling incremental data...")
     daily_cache_path = os.path.join(CACHE_DIR, f"{sid}_daily_rollup_{CACHE_VERSION}.pkl")
     cached_daily = _read_pickle(daily_cache_path)
-    if cached_daily.empty: update_start = process_start = pd.Timestamp('2005-01-01')
+    has_recent_cache = False
+    if cached_daily.empty:
+        update_start = process_start = pd.Timestamp('2005-01-01')
     else:
         cached_daily['Date'] = pd.to_datetime(cached_daily['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
         if not {'ASOS Min Temp', 'Overnight Min Temp', 'Hours HI ge 100', 'Hours HI ge 105', 'Hours HI ge 108', 'Hours HI ge 113', 'Hours Dewpoint ge 70', 'Hours Dewpoint ge 75', 'Hours Dewpoint ge 80', 'Diurnal Temperature Range', 'Max Temp Departure', 'Min Temp Departure', 'Wet Bulb F', 'Heat Event Streak Days', 'Warm Night Streak Days'}.issubset(set(cached_daily.columns)):
             print(f"    ↻ Backfilling new dashboard metrics for {sid} from 2005 using cached raw data...")
             update_start = process_start = pd.Timestamp('2005-01-01')
         else:
-            update_start, process_start = max(pd.Timestamp('2005-01-01'), cached_daily['Date'].max() - pd.Timedelta(days=OVERLAP_DAYS)), max(pd.Timestamp('2005-01-01'), cached_daily['Date'].max() - pd.Timedelta(days=OVERLAP_DAYS)) - pd.Timedelta(days=1)
+            has_recent_cache = cached_daily['Date'].max() >= (TODAY_LOCAL - pd.Timedelta(days=1))
+            if has_recent_cache:
+                update_start = process_start = FAST_CUTOFF
+            else:
+                update_start = max(pd.Timestamp('2005-01-01'), cached_daily['Date'].max() - pd.Timedelta(days=OVERLAP_DAYS))
+                process_start = max(pd.Timestamp('2005-01-01'), update_start - pd.Timedelta(days=1))
+
     station_update_starts[sid] = update_start
     soil_df = fetch_soil_moisture(cfg['lat'], cfg['lon'], 2005, cur_yr, station_id=sid)
     if cfg.get('buoy','41009') not in buoy_memory_cache: buoy_memory_cache[cfg.get('buoy','41009')] = fetch_ndbc_buoy_direct(2005, cur_yr, cfg.get('buoy','41009'))
@@ -840,7 +856,9 @@ for sid, cfg in STATIONS.items():
     daily_acis = incremental_acis_daily(sid, cfg, "acis_daily")
     raw_asos = fetch_cached_asos_data(sid, 2005, cur_yr)
     raw_asos['datetime'] = pd.to_datetime(raw_asos['datetime'], errors='coerce')
-    new_daily = apply_daily_rollups(cfg, raw_asos[raw_asos['datetime'] >= process_start].copy(), daily_acis, sid, hr_df, hr_local_mem=mem_csv_data.get(sid, {}).get('df', pd.DataFrame()), start_date=update_start, monthly_dew_ceiling=raw_asos.assign(_month=raw_asos['datetime'].dt.month).groupby('_month')['dew_f'].quantile(0.999).to_dict(), climatology_df=climatology_df)
+    asos_slice = raw_asos[raw_asos['datetime'] >= (FAST_CUTOFF - pd.Timedelta(days=1))] if has_recent_cache else raw_asos[raw_asos['datetime'] >= process_start]
+    monthly_ceil = raw_asos.assign(_month=raw_asos['datetime'].dt.month).groupby('_month')['dew_f'].quantile(0.999).to_dict() if not has_recent_cache else None
+    new_daily = apply_daily_rollups(cfg, asos_slice.copy(), daily_acis, sid, hr_df, hr_local_mem=mem_csv_data.get(sid, {}).get('df', pd.DataFrame()), start_date=update_start, monthly_dew_ceiling=monthly_ceil, climatology_df=climatology_df)
     for ext_df in [hgt_500mb_data, soil_df, buoy_df]:
         if not ext_df.empty: ext_df['Date'] = pd.to_datetime(ext_df['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
     new_daily['Date'] = pd.to_datetime(new_daily['Date'], errors='coerce').dt.tz_localize(None).dt.normalize()
@@ -888,7 +906,7 @@ for sid, cfg in STATIONS.items():
     all_station_data[sid] = final_daily
 
 regional_frames, annual_frames = [], []
-recent_cutoff = pd.Timestamp.now("America/New_York").normalize().tz_localize(None) - pd.Timedelta(days=OVERLAP_DAYS + 2)
+recent_cutoff = TODAY_LOCAL - pd.Timedelta(days=max(OVERLAP_DAYS, RECENT_DAYS) + 2)
 
 for _sid, _df in all_station_data.items():
     if _df.empty: continue
@@ -922,76 +940,100 @@ for df_ref in [combined_stats_df, combined_non_asos_df, climatology_df, frequenc
 for sid in all_station_data: all_station_data[sid].columns = all_station_data[sid].columns.str.replace('_', ' ')
 
 # ==========================================
-# 4. HIGH-SPEED GOOGLE SHEETS UPLOAD (BULK OVERWRITE)
+# 4. EXPORT CSVs (HEADLESS) & SYNC GOOGLE SHEETS (COLAB)
 # ==========================================
 print("\n============================================")
-print("🚀 Syncing with Google Sheets (High-Speed Bulk Overwrite)...")
+print("💾 Writing CSV outputs to ./outputs/...")
 
-def upload_sheet(sheet_name, tab_name, dataframe, incremental=False):
-    if dataframe is None or dataframe.empty: return
-    for attempt in range(3):
-        try:
-            sh = gc_sheets.open(sheet_name)
-            try: ws, created = sh.worksheet(tab_name), False
-            except: ws, created = sh.add_worksheet(title=tab_name, rows=max(100, len(dataframe)+10), cols=max(10, len(dataframe.columns)+2)), True
-            safe_df = dataframe.copy()
-            if len(safe_df.select_dtypes(include=[np.number]).columns):
-                safe_df[safe_df.select_dtypes(include=[np.number]).columns] = safe_df[safe_df.select_dtypes(include=[np.number]).columns].round(0)
+summary_exports = {
+    "Max_Heat_Index_Extremes.csv": hi_extremes_df,
+    "Min_Wind_Chill_Extremes.csv": wc_extremes_df,
+    "Climate_Thresholds.csv": combined_stats_df,
+    "Non_ASOS_Thresholds.csv": combined_non_asos_df,
+    "Threshold_Frequencies.csv": frequencies_df,
+    "Regional_Daily_Summary.csv": regional_summary_df,
+    "Annual_Heat_Event_Comparison.csv": annual_event_summary_df,
+}
 
-            safe_df = safe_df.astype(object).replace([np.inf,-np.inf],np.nan).fillna("")
-            for col in safe_df.columns:
-                if pd.api.types.is_datetime64_any_dtype(dataframe[col]):
-                    safe_df[col] = pd.to_datetime(dataframe[col]).dt.strftime('%Y-%m-%d %H:%M:%S')
+for fname, df_out in summary_exports.items():
+    if df_out is not None and not df_out.empty:
+        df_out.to_csv(os.path.join(OUTPUT_DIR, fname), index=False)
+        print(f"    ✅ Saved ./outputs/{fname}")
 
-            values = [safe_df.columns.tolist()] + safe_df.values.tolist()
+for sid, df_st in all_station_data.items():
+    if df_st is not None and not df_st.empty:
+        st_out = df_st.copy()
+        st_out['Date'] = pd.to_datetime(st_out['Date']).dt.strftime('%Y-%m-%d')
+        st_out.to_csv(os.path.join(OUTPUT_DIR, f"{sid}_daily.csv"), index=False)
+        print(f"    ✅ Saved ./outputs/{sid}_daily.csv")
 
-            if not incremental or created:
-                ws.clear()
-                if ws.row_count < len(values) or ws.col_count < len(values[0]): ws.resize(rows=max(ws.row_count,len(values)), cols=max(ws.col_count,len(values[0])))
-                ws.update(range_name='A1', values=values, value_input_option='USER_ENTERED')
-            else:
-                if ws.col_count < len(safe_df.columns): ws.resize(rows=ws.row_count, cols=len(safe_df.columns))
-                headers = ws.row_values(1)
-                existing_dates = ws.col_values(headers.index('Date') + 1 if 'Date' in headers else 1)
-                row_by_date = {}
-                for row_num, value in enumerate(existing_dates[1:], start=2):
-                    try: row_by_date[pd.Timestamp(value).strftime('%Y-%m-%d')] = row_num
-                    except: pass
-                update_ranges, append_values = [], []
-                for _, row in safe_df.iterrows():
-                    date_value = pd.to_datetime(row.get('Date'), errors='coerce')
-                    if pd.isna(date_value): continue
-                    if row_by_date.get(date_value.strftime('%Y-%m-%d')): update_ranges.append({'range': f'A{row_by_date.get(date_value.strftime("%Y-%m-%d"))}', 'values': [row.tolist()]})
-                    else: append_values.append(row.tolist())
-                if update_ranges: ws.batch_update(update_ranges, value_input_option='USER_ENTERED')
-                if append_values: ws.insert_rows(append_values, row=2, value_input_option='USER_ENTERED')
-            print(f"    ✅ Synced '{tab_name}'" + (" (incremental rows)" if incremental and not created else " (Full Bulk Refresh)"))
-            return
-        except Exception as e:
-            if attempt < 2: time.sleep(4)
-            else: print(f"    ❌ Failed to sync '{tab_name}': {e}")
+if IN_COLAB and gc_sheets is not None:
+    print("\n🚀 Syncing with Google Sheets (Colab session)...")
 
-upload_tasks = []
-master_doc = "KMCO Heat Impact Project Data"
-upload_tasks.append((master_doc, "Max_Heat_Index_Extremes", hi_extremes_df, False))
-upload_tasks.append((master_doc, "Min_Wind_Chill_Extremes", wc_extremes_df, False))
-upload_tasks.append((master_doc, "Climate_Thresholds", combined_stats_df, False))
-upload_tasks.append((master_doc, "Non_ASOS_Thresholds", combined_non_asos_df, False))
-upload_tasks.append((master_doc, "Threshold_Frequencies", frequencies_df, False))
-upload_tasks.append((master_doc, "Regional Daily Summary", regional_summary_df, False))
-upload_tasks.append((master_doc, "Annual Heat Event Comparison", annual_event_summary_df, False))
+    def upload_sheet(sheet_name, tab_name, dataframe, incremental=False):
+        if dataframe is None or dataframe.empty: return
+        for attempt in range(3):
+            try:
+                sh = gc_sheets.open(sheet_name)
+                try: ws, created = sh.worksheet(tab_name), False
+                except: ws, created = sh.add_worksheet(title=tab_name, rows=max(100, len(dataframe)+10), cols=max(10, len(dataframe.columns)+2)), True
+                safe_df = dataframe.copy()
+                if len(safe_df.select_dtypes(include=[np.number]).columns):
+                    safe_df[safe_df.select_dtypes(include=[np.number]).columns] = safe_df[safe_df.select_dtypes(include=[np.number]).columns].round(0)
 
-for sid, df in all_station_data.items():
-    upload_df = df.copy()
-    upload_df['Date'] = pd.to_datetime(upload_df['Date']).dt.strftime('%Y-%m-%d')
+                safe_df = safe_df.astype(object).replace([np.inf,-np.inf],np.nan).fillna("")
+                for col in safe_df.columns:
+                    if pd.api.types.is_datetime64_any_dtype(dataframe[col]):
+                        safe_df[col] = pd.to_datetime(dataframe[col]).dt.strftime('%Y-%m-%d %H:%M:%S')
 
-    upload_tasks.append((master_doc, sid, upload_df, True))
-    upload_tasks.append((f"{sid} Heat Impact Project Data" if sid != "KSFB" else "KSFB Heat Impact Project Data", "Main Data", upload_df, True))
+                values = [safe_df.columns.tolist()] + safe_df.values.tolist()
 
-first_run_today = not os.path.exists(os.path.join(CACHE_DIR, f"{TODAY_LOCAL.strftime('%Y%m%d')}_frequencies.pkl.tmp"))
+                if not incremental or created:
+                    ws.clear()
+                    if ws.row_count < len(values) or ws.col_count < len(values[0]): ws.resize(rows=max(ws.row_count,len(values)), cols=max(ws.col_count,len(values[0])))
+                    ws.update(range_name='A1', values=values, value_input_option='USER_ENTERED')
+                else:
+                    if ws.col_count < len(safe_df.columns): ws.resize(rows=ws.row_count, cols=len(safe_df.columns))
+                    headers = ws.row_values(1)
+                    existing_dates = ws.col_values(headers.index('Date') + 1 if 'Date' in headers else 1)
+                    row_by_date = {}
+                    for row_num, value in enumerate(existing_dates[1:], start=2):
+                        try: row_by_date[pd.Timestamp(value).strftime('%Y-%m-%d')] = row_num
+                        except: pass
+                    update_ranges, append_values = [], []
+                    for _, row in safe_df.iterrows():
+                        date_value = pd.to_datetime(row.get('Date'), errors='coerce')
+                        if pd.isna(date_value): continue
+                        if row_by_date.get(date_value.strftime('%Y-%m-%d')): update_ranges.append({'range': f'A{row_by_date.get(date_value.strftime("%Y-%m-%d"))}', 'values': [row.tolist()]})
+                        else: append_values.append(row.tolist())
+                    if update_ranges: ws.batch_update(update_ranges, value_input_option='USER_ENTERED')
+                    if append_values: ws.insert_rows(append_values, row=2, value_input_option='USER_ENTERED')
+                print(f"    ✅ Synced '{tab_name}'" + (" (incremental rows)" if incremental and not created else " (Full Bulk Refresh)"))
+                return
+            except Exception as e:
+                if attempt < 2: time.sleep(4)
+                else: print(f"    ❌ Failed to sync '{tab_name}': {e}")
 
-for doc, tab, data, *opts in [task for task in upload_tasks if task[1] not in ["Max_Heat_Index_Extremes", "Min_Wind_Chill_Extremes", "Climate_Thresholds", "Non_ASOS_Thresholds", "Threshold_Frequencies"] or first_run_today]:
-    upload_sheet(doc, tab, data, incremental=opts[0] if opts else False)
-    time.sleep(0.25)
+    upload_tasks = []
+    master_doc = "KMCO Heat Impact Project Data"
+    upload_tasks.append((master_doc, "Max_Heat_Index_Extremes", hi_extremes_df, False))
+    upload_tasks.append((master_doc, "Min_Wind_Chill_Extremes", wc_extremes_df, False))
+    upload_tasks.append((master_doc, "Climate_Thresholds", combined_stats_df, False))
+    upload_tasks.append((master_doc, "Non_ASOS_Thresholds", combined_non_asos_df, False))
+    upload_tasks.append((master_doc, "Threshold_Frequencies", frequencies_df, False))
+    upload_tasks.append((master_doc, "Regional Daily Summary", regional_summary_df, False))
+    upload_tasks.append((master_doc, "Annual Heat Event Comparison", annual_event_summary_df, False))
 
-print("\n✅ CELL 1 COMPLETE! All historical data cached & live updates synced.")
+    for sid, df in all_station_data.items():
+        upload_df = df.copy()
+        upload_df['Date'] = pd.to_datetime(upload_df['Date']).dt.strftime('%Y-%m-%d')
+        upload_tasks.append((master_doc, sid, upload_df, True))
+        upload_tasks.append((f"{sid} Heat Impact Project Data" if sid != "KSFB" else "KSFB Heat Impact Project Data", "Main Data", upload_df, True))
+
+    first_run_today = not os.path.exists(os.path.join(CACHE_DIR, f"{TODAY_LOCAL.strftime('%Y%m%d')}_frequencies.pkl.tmp"))
+
+    for doc, tab, data, *opts in [task for task in upload_tasks if task[1] not in ["Max_Heat_Index_Extremes", "Min_Wind_Chill_Extremes", "Climate_Thresholds", "Non_ASOS_Thresholds", "Threshold_Frequencies"] or first_run_today]:
+        upload_sheet(doc, tab, data, incremental=opts[0] if opts else False)
+        time.sleep(0.25)
+
+print("\n✅ RUN COMPLETE! CSV outputs saved to ./outputs/.")
