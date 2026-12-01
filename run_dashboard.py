@@ -35,15 +35,18 @@ _required_modules = {
     "rasterio": "rasterio",
     "pyproj": "pyproj",
     "shapely": "shapely",
-    "gspread": "gspread",
-    "google.oauth2.service_account": "google-auth",
 }
-_missing_packages = [
-    package for module, package in _required_modules.items()
-    if importlib.util.find_spec(module) is None
-]
-if _missing_packages:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", *_missing_packages])
+if IN_COLAB:
+    _required_modules["gspread"] = "gspread"
+    _required_modules["google.auth"] = "google-auth"
+
+_missing_packages = []
+for module, package in _required_modules.items():
+    try:
+        if importlib.util.find_spec(module) is None:
+            _missing_packages.append(package)
+    except ModuleNotFoundError:
+        _missing_packages.append(package)
 
 import gspread
 from google.oauth2.service_account import Credentials
