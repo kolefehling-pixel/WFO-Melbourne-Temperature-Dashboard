@@ -9,5 +9,3 @@ pyarrow
 rasterio
 pyproj
 shapely
-gspread
-google-auth
