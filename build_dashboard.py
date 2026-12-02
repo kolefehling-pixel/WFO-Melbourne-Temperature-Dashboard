@@ -1,5 +1,5 @@
 # ==========================================
-# CELL 2: CHART & DASHBOARD GENERATION
+# CELL 2 (HEADLESS): CHART & DASHBOARD GENERATION
 # ==========================================
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -13,60 +13,7 @@ import base64
 import io
 import json
 import os
-from pathlib import Path
 
-# ==========================================
-# GITHUB-ONLY INPUT CONFIGURATION
-# ==========================================
-BASE_DIR = Path(__file__).resolve().parent
-OUTPUT_DIR = BASE_DIR / "outputs"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-def _read_output_csv(filename):
-    path = OUTPUT_DIR / filename
-    if not path.exists():
-        print(f"⚠️ Input not found: {path}")
-        return pd.DataFrame()
-    try:
-        return pd.read_csv(path, low_memory=False)
-    except pd.errors.EmptyDataError:
-        return pd.DataFrame()
-
-all_station_data = {}
-for daily_path in sorted(OUTPUT_DIR.glob("*_daily.csv")):
-    station_id = daily_path.name[:-len("_daily.csv")]
-    station_df = pd.read_csv(daily_path, low_memory=False)
-    if "Date" in station_df.columns:
-        station_df["Date"] = pd.to_datetime(station_df["Date"], errors="coerce")
-    if not station_df.empty:
-        all_station_data[station_id] = station_df
-
-if not all_station_data:
-    raise RuntimeError("No station daily CSV files were found in ./outputs. Run run_dashboard.py first.")
-
-combined_stats_df = _read_output_csv("Climate_Thresholds.csv")
-combined_non_asos_df = _read_output_csv("Non_ASOS_Thresholds.csv")
-frequencies_df = _read_output_csv("Threshold_Frequencies.csv")
-regional_summary_df = _read_output_csv("Regional_Daily_Summary.csv")
-annual_event_summary_df = _read_output_csv("Annual_Heat_Event_Comparison.csv")
-climatology_df = _read_output_csv("1991_2020_Climatology.csv")
-hi_extremes_df = _read_output_csv("Max_Heat_Index_Extremes.csv")
-wc_extremes_df = _read_output_csv("Min_Wind_Chill_Extremes.csv")
-
-_alert_json_path = OUTPUT_DIR / "Master_WFO_Alerts.json"
-if _alert_json_path.exists():
-    try:
-        with _alert_json_path.open("r", encoding="utf-8") as _f:
-            _alert_records = json.load(_f)
-        master_alerts = pd.DataFrame(_alert_records)
-    except Exception as _alert_load_error:
-        print(f"⚠️ Could not read WFO alert JSON: {_alert_load_error}")
-        master_alerts = pd.DataFrame()
-else:
-    master_alerts = pd.DataFrame()
-
-print(f"Loaded {len(all_station_data)} station daily datasets from ./outputs.")
-# ==========================================
 
 # --- HELPER 1: Column Alias Resolver ---
 def get_col_data(df, candidates):
@@ -78,28 +25,41 @@ def get_col_data(df, candidates):
             return df[c]
     return None
 
+
 # --- HELPER 2: STRICT ISOLATED HEATRISK PARSER ---
 def parse_heatrisk(x):
-    if pd.isna(x) or x is None: return np.nan
+    if pd.isna(x) or x is None:
+        return np.nan
     try:
         v = float(x)
-        if v < 0 or v > 4.0: return np.nan
-        if 0 <= v <= 4: return float(round(v))
+        if v < 0 or v > 4.0:
+            return np.nan
+        if 0 <= v <= 4:
+            return float(round(v))
     except (ValueError, TypeError):
         pass
 
     s = str(x).strip().lower()
-    if s in ['none', '0', '0.0']: return 0.0
-    if s in ['nan', 'null', 'unknown', 'n/a', 'false', 'true', '']: return np.nan
-    if any(k in s for k in ['extreme', 'magenta', 'purple']): return 4.0
-    if any(k in s for k in ['major', 'red']): return 3.0
-    if any(k in s for k in ['moderate', 'orange']): return 2.0
-    if any(k in s for k in ['minor', 'yellow']): return 1.0
-    if any(k in s for k in ['little', 'no risk', 'low']): return 0.0
+    if s in ['none', '0', '0.0']:
+        return 0.0
+    if s in ['nan', 'null', 'unknown', 'n/a', 'false', 'true', '']:
+        return np.nan
+    if any(k in s for k in ['extreme', 'magenta', 'purple']):
+        return 4.0
+    if any(k in s for k in ['major', 'red']):
+        return 3.0
+    if any(k in s for k in ['moderate', 'orange']):
+        return 2.0
+    if any(k in s for k in ['minor', 'yellow']):
+        return 1.0
+    if any(k in s for k in ['little', 'no risk', 'low']):
+        return 0.0
 
     match = re.search(r'(?:level|cat|risk|category)\s*([0-4])', s)
-    if match: return float(match.group(1))
+    if match:
+        return float(match.group(1))
     return np.nan
+
 
 # --- HELPER 3: HIGH-WATER MARK COLUMN SELECTOR ---
 def get_best_heatrisk_series(df):
@@ -127,6 +87,7 @@ def get_best_heatrisk_series(df):
 
     merged_df = pd.concat(parsed_series, axis=1)
     return merged_df.max(axis=1)
+
 
 # --- HELPER 4: ALERT CLASSIFIER FOR CHART MARKERS & TOP HOVER ---
 def build_station_alert_arrays(df, stn, local_alert_urls):
@@ -171,7 +132,6 @@ def build_station_alert_arrays(df, stn, local_alert_urls):
             url = local_alert_urls.get(f"{stn}_{d}_{il}", "")
             display_html = f'<a href="{url}" target="_blank" style="color:inherit;">{item}</a>' if url else item
 
-            # Heat products (Heat Advisory, Extreme/Excessive Heat Watch & Warning)
             if 'heat' in il and any(k in il for k in ['advisory', 'watch', 'warning', 'excessive', 'extreme']):
                 h_html.append(display_html)
                 if 'warning' in il and 'heat_warn' not in active_heat_keys:
@@ -180,18 +140,16 @@ def build_station_alert_arrays(df, stn, local_alert_urls):
                     active_heat_keys.append('heat_watch')
                 elif 'advisory' in il and 'heat_adv' not in active_heat_keys:
                     active_heat_keys.append('heat_adv')
-            # Frost Advisory
             elif 'frost' in il and 'advisory' in il:
                 c_html.append(display_html)
-                if 'frost_adv' not in active_cold_keys: active_cold_keys.append('frost_adv')
-            # Freeze / Hard Freeze Warnings & Watches
+                if 'frost_adv' not in active_cold_keys:
+                    active_cold_keys.append('frost_adv')
             elif 'freeze' in il:
                 c_html.append(display_html)
                 if 'warning' in il and 'freeze_warn' not in active_cold_keys:
                     active_cold_keys.append('freeze_warn')
                 elif 'watch' in il and 'freeze_watch' not in active_cold_keys:
                     active_cold_keys.append('freeze_watch')
-            # Cold Weather / Extreme Cold / Wind Chill Warnings, Watches, Advisories
             elif any(k in il for k in ['extreme cold', 'wind chill', 'cold weather']):
                 c_html.append(display_html)
                 if 'warning' in il and 'ext_cold_warn' not in active_cold_keys:
@@ -201,17 +159,14 @@ def build_station_alert_arrays(df, stn, local_alert_urls):
                 elif 'advisory' in il and 'cold_adv' not in active_cold_keys:
                     active_cold_keys.append('cold_adv')
 
-        # Dynamically stack multiple heat icons above the daily max
         if active_heat_keys and pd.notna(chart_max_y[idx]):
             for offset_i, key in enumerate(active_heat_keys):
                 heat_y[key][idx] = chart_max_y[idx] + (4 + offset_i * 3.5)
 
-        # Dynamically stack multiple cold icons below the daily min
         if active_cold_keys and pd.notna(min_temp_y[idx]):
             for offset_i, key in enumerate(active_cold_keys):
                 cold_y[key][idx] = min_temp_y[idx] - (4 + offset_i * 3.5)
 
-        # Build top-of-hover-box alert header
         parts = []
         if h_html:
             parts.append('<span style="color:#8B008B;font-size:13px;">⚠️ <b>' + ' | '.join(h_html) + '</b></span>')
@@ -223,109 +178,144 @@ def build_station_alert_arrays(df, stn, local_alert_urls):
             top_hover_y[idx] = chart_max_y[idx] + 4 if pd.notna(chart_max_y[idx]) else (min_temp_y[idx] if pd.notna(min_temp_y[idx]) else 70.0)
 
     return top_hover_y, top_hover_text, heat_y, cold_y
-# -------------------------------------------
 
-if not all_station_data:
-    raise RuntimeError("No station data loaded. Run run_dashboard.py before create_dashboard.py.")
-else:
+
+def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_html_path="index.html"):
     t0 = time.time()
     print("Generating Interactive Temperature Dashboard...")
-    stations = list(all_station_data.keys())
-    num_stations = len(stations)
+    stations = list(station_data_map.keys())
+    if not stations:
+        print("⚠️ No station data available to build dashboard.")
+        return
 
     cat_labels = {0.0: 'Little/None', 1.0: 'Minor', 2.0: 'Moderate', 3.0: 'Major', 4.0: 'Extreme'}
     cat_colors = {0.0: '#008000', 1.0: '#FFD700', 2.0: '#FF8C00', 3.0: '#FF0000', 4.0: '#8B008B'}
 
-    # Map county -> list of stations once for O(1) lookups
     county_to_stns = {}
     for stn in stations:
-        if 'County' in all_station_data[stn].columns and not all_station_data[stn].empty:
-            c_name = str(all_station_data[stn]['County'].iloc[0]).strip()
+        if 'County' in station_data_map[stn].columns and not station_data_map[stn].empty:
+            c_name = str(station_data_map[stn]['County'].iloc[0]).strip()
             county_to_stns.setdefault(c_name, []).append(stn)
 
-    # ⚡ FAST DIRECT URL MAPPER: Vectorized zip instead of iterrows() ⚡
     wfo_alert_urls = {}
     local_alert_urls = {}
 
-    if 'master_alerts' in globals() and isinstance(master_alerts, pd.DataFrame) and 'utc_issue' in master_alerts.columns:
-        ma = master_alerts.copy()
-        if 'Date_Str' in ma.columns and ma['Date_Str'].apply(lambda x: isinstance(x, list)).any():
+    source_alerts = alerts_df.copy() if isinstance(alerts_df, pd.DataFrame) else pd.DataFrame()
+
+    # Normalize alert input once. Some cache versions provide utc_issue but do
+    # not include the derived Date_Str column expected by the dashboard.
+    if not source_alerts.empty:
+        if 'Actual_Alert' not in source_alerts.columns:
+            source_alerts['Actual_Alert'] = ''
+        if 'Date_Str' not in source_alerts.columns:
+            issue_date_col = next(
+                (c for c in ['utc_issue', 'issue_time', 'issuance_time',
+                             'issued', 'Date', 'date']
+                 if c in source_alerts.columns),
+                None
+            )
+            source_alerts['Date_Str'] = (
+                source_alerts[issue_date_col] if issue_date_col is not None
+                else pd.NaT
+            )
+
+        if 'Product_ID' not in source_alerts.columns:
+            if {'phenomena', 'significance', 'eventid'}.issubset(source_alerts.columns):
+                issue_values = source_alerts['utc_issue'] if 'utc_issue' in source_alerts.columns else source_alerts['Date_Str']
+                yr_series = pd.to_datetime(issue_values, errors='coerce', utc=True).dt.year.fillna(0).astype(int).astype(str)
+                source_alerts['Product_ID'] = (
+                    yr_series + '_' + source_alerts['phenomena'].astype(str) + '_' +
+                    source_alerts['significance'].astype(str) + '_' +
+                    source_alerts['eventid'].astype(str)
+                )
+            elif 'utc_issue' in source_alerts.columns:
+                source_alerts['Product_ID'] = source_alerts['utc_issue'].astype(str) + '_' + source_alerts['Actual_Alert'].astype(str)
+            else:
+                source_alerts['Product_ID'] = source_alerts.index.astype(str) + '_' + source_alerts['Actual_Alert'].astype(str)
+
+    if not source_alerts.empty and 'utc_issue' in source_alerts.columns:
+        ma = source_alerts.copy()
+        if ma['Date_Str'].apply(lambda x: isinstance(x, list)).any():
             ma = ma.explode('Date_Str')
 
-        dt_utc_series = pd.to_datetime(ma['utc_issue'], errors='coerce').dt.strftime('%Y%m%d%H%M')
+        ma['Date_Str'] = pd.to_datetime(ma['Date_Str'], errors='coerce', utc=True).dt.strftime('%Y-%m-%d')
+        dt_utc_series = pd.to_datetime(ma['utc_issue'], errors='coerce', utc=True).dt.strftime('%Y%m%d%H%M')
         for d_str, a_name, county, dt_utc in zip(
-            ma['Date_Str'].astype(str).str.strip().values,
+            ma['Date_Str'].values,
             ma['Actual_Alert'].astype(str).str.strip().str.lower().values,
-            ma['County'].astype(str).str.strip().values,
+            (ma['County'].astype(str).str.strip().values if 'County' in ma.columns else np.full(len(ma), '', dtype=object)),
             dt_utc_series.values
         ):
-            if not dt_utc or dt_utc == 'NaT':
+            if pd.isna(d_str) or not dt_utc or dt_utc == 'NaT':
                 continue
             url = f"https://mesonet.agron.iastate.edu/wx/afos/p.php?pil=NPWMLB&e={dt_utc}"
             wfo_alert_urls[f"{d_str}_{a_name}"] = url
             for stn in county_to_stns.get(county, ()):
                 local_alert_urls[f"{stn}_{d_str}_{a_name}"] = url
 
-    # --- PROCESS TOTAL WFO ALERTS (WITH UNIQUE PRODUCT IDs) ---
     try:
-        source_alerts = pd.DataFrame()
-        if 'master_alerts' in globals() and isinstance(master_alerts, pd.DataFrame):
-            if any(c in master_alerts.columns for c in ['utc_issue', 'issue_time', 'issuance_time', 'issued']):
-                source_alerts = master_alerts.copy()
-        if source_alerts.empty and 'wfo_alerts' in globals() and isinstance(wfo_alerts, pd.DataFrame):
-            source_alerts = wfo_alerts.copy()
-
-        if 'Actual_Alert' not in source_alerts.columns:
-            source_alerts['Actual_Alert'] = ''
-
-        if {'phenomena', 'significance', 'eventid'}.issubset(source_alerts.columns):
-            yr_series = pd.to_datetime(source_alerts.get('utc_issue', source_alerts.get('Date_Str')), errors='coerce', utc=True).dt.year.fillna(0).astype(int).astype(str)
-            source_alerts['Product_ID'] = (
-                yr_series + "_" +
-                source_alerts['phenomena'].astype(str) + "_" +
-                source_alerts['significance'].astype(str) + "_" +
-                source_alerts['eventid'].astype(str)
-            )
-        elif 'utc_issue' in source_alerts.columns:
-            source_alerts['Product_ID'] = source_alerts['utc_issue'].astype(str) + "_" + source_alerts['Actual_Alert'].astype(str)
-        else:
-            source_alerts['Product_ID'] = source_alerts.index.astype(str) + "_" + source_alerts['Actual_Alert'].astype(str)
-
-        issue_date_candidates = ['utc_issue', 'issue_time', 'issuance_time', 'issued', 'Date_Str', 'date_str', 'Date', 'date']
-        issue_date_col = next((c for c in issue_date_candidates if c in source_alerts.columns), None)
-
-        if issue_date_col is None:
+        if source_alerts.empty:
             wfo_alerts_df = pd.DataFrame(columns=['Date_Str', 'Actual_Alert', 'Product_ID'])
+            wfo_alerts_js_str = "[]"
         else:
-            wfo_alerts_df = source_alerts[[issue_date_col, 'Actual_Alert', 'Product_ID']].copy()
-            wfo_alerts_df = wfo_alerts_df.rename(columns={issue_date_col: 'Date_Str'})
-            if wfo_alerts_df['Date_Str'].apply(lambda x: isinstance(x, list)).any():
-                wfo_alerts_df = wfo_alerts_df.explode('Date_Str')
-            wfo_alerts_df['Date_Str'] = pd.to_datetime(wfo_alerts_df['Date_Str'], errors='coerce', utc=True).dt.strftime('%Y-%m-%d')
-            wfo_alerts_df['Actual_Alert'] = wfo_alerts_df['Actual_Alert'].fillna('').astype(str).str.strip()
-            wfo_alerts_df = wfo_alerts_df[
-                wfo_alerts_df['Date_Str'].notna() &
-                wfo_alerts_df['Actual_Alert'].ne('') &
-                ~wfo_alerts_df['Actual_Alert'].str.lower().isin(['none', 'nan', 'null'])
-            ]
-            wfo_alerts_df = wfo_alerts_df.drop_duplicates(subset=['Date_Str', 'Actual_Alert', 'Product_ID'])
-            wfo_alerts_df = wfo_alerts_df.sort_values(['Date_Str', 'Actual_Alert'])
+            if 'Actual_Alert' not in source_alerts.columns:
+                source_alerts['Actual_Alert'] = ''
 
-        wfo_alerts_js_str = json.dumps(wfo_alerts_df[['Date_Str', 'Actual_Alert', 'Product_ID']].to_dict(orient='records'))
+            if {'phenomena', 'significance', 'eventid'}.issubset(source_alerts.columns):
+                yr_series = pd.to_datetime(source_alerts.get('utc_issue', source_alerts.get('Date_Str')), errors='coerce', utc=True).dt.year.fillna(0).astype(int).astype(str)
+                source_alerts['Product_ID'] = (
+                    yr_series + "_" +
+                    source_alerts['phenomena'].astype(str) + "_" +
+                    source_alerts['significance'].astype(str) + "_" +
+                    source_alerts['eventid'].astype(str)
+                )
+            elif 'utc_issue' in source_alerts.columns:
+                source_alerts['Product_ID'] = source_alerts['utc_issue'].astype(str) + "_" + source_alerts['Actual_Alert'].astype(str)
+            else:
+                source_alerts['Product_ID'] = source_alerts.index.astype(str) + "_" + source_alerts['Actual_Alert'].astype(str)
+
+            issue_date_candidates = ['utc_issue', 'issue_time', 'issuance_time', 'issued', 'Date_Str', 'date_str', 'Date', 'date']
+            issue_date_col = next((c for c in issue_date_candidates if c in source_alerts.columns), None)
+
+            if issue_date_col is None:
+                wfo_alerts_df = pd.DataFrame(columns=['Date_Str', 'Actual_Alert', 'Product_ID'])
+            else:
+                wfo_alerts_df = source_alerts[[issue_date_col, 'Actual_Alert', 'Product_ID']].copy()
+                wfo_alerts_df = wfo_alerts_df.rename(columns={issue_date_col: 'Date_Str'})
+                if wfo_alerts_df['Date_Str'].apply(lambda x: isinstance(x, list)).any():
+                    wfo_alerts_df = wfo_alerts_df.explode('Date_Str')
+                wfo_alerts_df['Date_Str'] = pd.to_datetime(wfo_alerts_df['Date_Str'], errors='coerce', utc=True).dt.strftime('%Y-%m-%d')
+                wfo_alerts_df['Actual_Alert'] = wfo_alerts_df['Actual_Alert'].fillna('').astype(str).str.strip()
+                wfo_alerts_df = wfo_alerts_df[
+                    wfo_alerts_df['Date_Str'].notna() &
+                    wfo_alerts_df['Actual_Alert'].ne('') &
+                    ~wfo_alerts_df['Actual_Alert'].str.lower().isin(['none', 'nan', 'null'])
+                ]
+                wfo_alerts_df = wfo_alerts_df.drop_duplicates(subset=['Date_Str', 'Actual_Alert', 'Product_ID'])
+                wfo_alerts_df = wfo_alerts_df.sort_values(['Date_Str', 'Actual_Alert'])
+
+            wfo_alerts_js_str = json.dumps(wfo_alerts_df[['Date_Str', 'Actual_Alert', 'Product_ID']].to_dict(orient='records'))
     except Exception:
-        wfo_alerts_df = pd.DataFrame(columns=['Date_Str', 'Actual_Alert', 'Product_ID'])
         wfo_alerts_js_str = "[]"
 
-    # --- PROCESS LOCAL ZONE ALERTS (WITH UNIQUE PRODUCT IDs) ---
     local_alerts_dict = {stn: [] for stn in stations}
     if not source_alerts.empty and 'County' in source_alerts.columns:
         ma_local = source_alerts.copy()
-        if 'Date_Str' in ma_local.columns and ma_local['Date_Str'].apply(lambda x: isinstance(x, list)).any():
-            ma_local = ma_local.explode('Date_Str')
-        elif 'utc_issue' in ma_local.columns:
-            ma_local['Date_Str'] = pd.to_datetime(ma_local['utc_issue'], errors='coerce', utc=True).dt.strftime('%Y-%m-%d')
+        if 'Date_Str' not in ma_local.columns:
+            issue_date_col = next(
+                (c for c in ['utc_issue', 'issue_time', 'issuance_time',
+                             'issued', 'Date', 'date']
+                 if c in ma_local.columns),
+                None
+            )
+            ma_local['Date_Str'] = ma_local[issue_date_col] if issue_date_col is not None else pd.NaT
 
-        ma_local['Date_Str'] = pd.to_datetime(ma_local['Date_Str'], errors='coerce').dt.strftime('%Y-%m-%d')
+        if ma_local['Date_Str'].apply(lambda x: isinstance(x, list)).any():
+            ma_local = ma_local.explode('Date_Str')
+
+        ma_local['Date_Str'] = pd.to_datetime(
+            ma_local['Date_Str'], errors='coerce', utc=True
+        ).dt.strftime('%Y-%m-%d')
         ma_local['Actual_Alert'] = ma_local['Actual_Alert'].fillna('').astype(str).str.strip()
         ma_local = ma_local[
             ma_local['Date_Str'].notna() &
@@ -334,13 +324,13 @@ else:
         ].drop_duplicates(subset=['County', 'Date_Str', 'Actual_Alert', 'Product_ID'])
 
         for stn in stations:
-            if 'County' in all_station_data[stn].columns and not all_station_data[stn].empty:
-                stn_county = str(all_station_data[stn]['County'].iloc[0]).strip()
+            if 'County' in station_data_map[stn].columns and not station_data_map[stn].empty:
+                stn_county = str(station_data_map[stn]['County'].iloc[0]).strip()
                 c_df = ma_local[ma_local['County'].astype(str).str.strip() == stn_county]
                 local_alerts_dict[stn] = c_df[['Date_Str', 'Actual_Alert', 'Product_ID']].to_dict(orient='records')
     else:
         for stn in stations:
-            df_stn = all_station_data[stn].copy()
+            df_stn = station_data_map[stn].copy()
             alert_cols = [c for c in df_stn.columns if 'alert' in c.lower() or 'hazard' in c.lower() or 'warning' in c.lower() or 'advisory' in c.lower()]
             fallback_alerts = ['Actual_Alert', 'Actual Alert', 'Local_Alert', 'Local Alert', 'Zone_Alert', 'Zone Alert', 'Alert', 'NWS_Alert', 'County_Alert', 'County Alert', 'Hazards', 'Hazard', 'NWS Hazards', 'WWA']
             stn_alert_series = get_col_data(df_stn, fallback_alerts + alert_cols)
@@ -355,9 +345,9 @@ else:
 
     local_alerts_js_str = json.dumps(local_alerts_dict)
 
-    # --- GLOBAL PREPROCESSING & ALIAS STANDARDIZATION ---
+    prepared_station_data = {}
     for stn in stations:
-        df = all_station_data[stn].copy()
+        df = station_data_map[stn].copy()
         df['Date'] = pd.to_datetime(df['Date'])
 
         min_series = get_col_data(df, ['Official_Min_Temp', 'Official Min Temp', 'Min Temp', 'Min_Temp'])
@@ -398,15 +388,16 @@ else:
         numeric_cols = df.select_dtypes(include=[np.number]).columns
         if len(numeric_cols):
             df[numeric_cols] = df[numeric_cols].round(0)
-        all_station_data[stn] = df.sort_values('Date', ascending=True)
+        prepared_station_data[stn] = df.sort_values('Date', ascending=True)
 
-    first_df = all_station_data[stations[0]]
+    first_df = prepared_station_data[stations[0]].copy()
     first_df['Year'] = pd.to_datetime(first_df['Date']).dt.year
     years = sorted(first_df['Year'].dropna().unique(), reverse=True)
     current_year = int(years[0]) if len(years) > 0 else pd.Timestamp.now().year
 
     fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.65, 0.35], specs=[[{"secondary_y": True}], [{"secondary_y": True}]]
+        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.65, 0.35],
+        specs=[[{"secondary_y": True}], [{"secondary_y": True}]]
     )
 
     heat_trace_specs = [
@@ -424,10 +415,9 @@ else:
         ('frost_adv',      'Frost Advisory',        '#6495ED', 'hexagram'),
     ]
 
-    # ⚡ PRE-COMPUTE ALL PER-STATION ARRAYS ONCE (reused by both traces and HeatRisk filter buttons)
     stn_cache = {}
     for i, stn in enumerate(stations):
-        df = all_station_data[stn]
+        df = prepared_station_data[stn]
         vis = (i == 0)
 
         top_hover_y, top_hover_text, heat_y, cold_y = build_station_alert_arrays(df, stn, local_alert_urls)
@@ -466,7 +456,6 @@ else:
             'two_arr': np.full(len(df), 2.0),
         }
 
-        # TRACE 0: TOP-OF-HOVER-BOX ALERT HEADER (Row 1)
         fig.add_trace(go.Scatter(
             x=df['Date'], y=top_hover_y, mode='markers',
             marker=dict(size=0.0001, color='rgba(0,0,0,0)', opacity=0),
@@ -475,7 +464,6 @@ else:
             hovertemplate="%{customdata}<extra></extra>"
         ), row=1, col=1, secondary_y=False)
 
-        # TRACES 1-3: Separate Icon Traces for Each Heat Product
         for key, label, color, symbol in heat_trace_specs:
             line_cfg = dict(width=1.8, color=color) if 'open' in symbol else dict(width=1, color='white')
             fig.add_trace(go.Scatter(
@@ -484,7 +472,6 @@ else:
                 visible=vis, showlegend=True, legendrank=1, hoverinfo="skip"
             ), row=1, col=1, secondary_y=False)
 
-        # TRACES 4-9: Separate Icon Traces for Each Cold Weather / Frost / Freeze Product
         for key, label, color, symbol in cold_trace_specs:
             line_cfg = dict(width=1.8, color=color) if 'open' in symbol else dict(width=1, color='white')
             fig.add_trace(go.Scatter(
@@ -493,7 +480,6 @@ else:
                 visible=vis, showlegend=True, legendrank=2, hoverinfo="skip"
             ), row=1, col=1, secondary_y=False)
 
-        # TRACE 10: Min Temp (stores Dew_at_Max_HI in customdata for summary box)
         fig.add_trace(go.Scatter(
             x=df['Date'], y=df['Official_Min_Temp'], mode='lines+markers', name=f'{stn} Min Temp',
             line=dict(color='#1E90FF', width=2), marker=dict(symbol='square', size=4),
@@ -501,7 +487,6 @@ else:
             hovertemplate="Min Temp: <b>%{y}°F</b><extra></extra>"
         ), row=1, col=1, secondary_y=False)
 
-        # TRACE 11: Max Temp
         fig.add_trace(go.Scatter(
             x=df['Date'], y=df['Validated_Max_Temp'], mode='lines+markers', name=f'{stn} Max Temp',
             line=dict(color='#FA8072', width=2), marker=dict(symbol='triangle-up', size=5),
@@ -509,7 +494,6 @@ else:
             hovertemplate="Max Temp: <b>%{y}°F</b><extra></extra>"
         ), row=1, col=1, secondary_y=False)
 
-        # TRACE 12: Max Heat Index
         fig.add_trace(go.Scatter(
             x=df['Date'], y=df['Max_HI'], mode='lines+markers', name=f'{stn} Max Heat Index',
             line=dict(color='#FF0000', width=2), marker=dict(symbol='circle', size=6, line=dict(width=0.5, color='black')),
@@ -517,7 +501,6 @@ else:
             hovertemplate="Max Heat Index: <b>%{y}°F</b>%{customdata}<extra></extra>"
         ), row=1, col=1, secondary_y=False)
 
-        # TRACE 13: Maximum WBGT
         fig.add_trace(go.Scatter(
             x=df['Date'], y=df['Max_WBGT'], mode='lines+markers', name=f'{stn} Maximum WBGT',
             line=dict(color='#000080', width=2), marker=dict(symbol='diamond', size=5, line=dict(width=0.5, color='black')),
@@ -525,7 +508,6 @@ else:
             hovertemplate="Maximum WBGT: <b>%{y}°F</b><extra></extra>"
         ), row=1, col=1, secondary_y=False)
 
-        # TRACE 14: 500mb Height
         fig.add_trace(go.Scatter(
             x=df['Date'], y=df['HGT_500mb'], mode='lines', name=f'{stn} 500mb Height',
             line=dict(color='#8A2BE2', width=2, dash='dot'),
@@ -533,7 +515,6 @@ else:
             hovertemplate="500mb Height: <b>%{y:.0f} m</b><extra></extra>"
         ), row=2, col=1, secondary_y=True)
 
-        # TRACE 15: Observed Wind (aligned centered marker)
         fig.add_trace(go.Scatter(
             x=df['Date'], y=df['Wind_Spd_kts'], mode='markers', name=f'{stn} Observed Wind (kts)',
             marker=dict(symbol='triangle-up', size=6, color='#2E8B57', line=dict(width=0.5, color='black')),
@@ -541,7 +522,6 @@ else:
             hovertemplate="Observed Wind: <b>%{y} kts</b>%{customdata}<extra></extra>"
         ), row=1, col=1, secondary_y=True)
 
-        # TRACES 16-20: HeatRisk Bars
         levels = [(0.0, '#008000', 'Little/None'), (1.0, '#FFD700', 'Minor'), (2.0, '#FF8C00', 'Moderate'), (3.0, '#FF0000', 'Major'), (4.0, '#8B008B', 'Extreme')]
         for lvl, color, name in levels:
             plot_height = lvl if lvl > 0 else 0.15
@@ -551,7 +531,6 @@ else:
                 visible=vis, showlegend=True, legendrank=9, hoverinfo='skip'
             ), row=2, col=1, secondary_y=False)
 
-        # TRACE 21: HeatRisk Hover Line
         fig.add_trace(go.Scatter(
             x=df['Date'], y=stn_cache[stn]['two_arr'], mode='markers', marker=dict(size=0.0001, color='rgba(0,0,0,0)', opacity=0),
             name=f'{stn} HeatRisk', showlegend=False, customdata=hr_custom_data,
@@ -559,12 +538,12 @@ else:
             visible=vis
         ), row=2, col=1, secondary_y=False)
 
-    # Build Menus
     stn_btns_main = []
     traces_per_stn = 22
     for i, stn in enumerate(stations):
         v_m = [False] * (traces_per_stn * len(stations))
-        for k in range(traces_per_stn): v_m[traces_per_stn * i + k] = True
+        for k in range(traces_per_stn):
+            v_m[traces_per_stn * i + k] = True
         stn_btns_main.append(dict(label=stn, method="update", args=[{"visible": v_m}]))
 
     year_buttons = [dict(label=f"Year: {current_year}", method="relayout", args=[{"xaxis.range": [f"{current_year}-01-01", f"{current_year}-12-31"], "xaxis.autorange": False}])]
@@ -589,35 +568,28 @@ else:
         for stn in stations:
             c = stn_cache[stn]
             mask = np.isin(c['hr_rounded'], target_vals)
-
-            # 0: Top hover alert header
             y_arrays.append(c['top_hover_y'] if is_all else np.where(mask, c['top_hover_y'], np.nan))
-            # 1-3: Heat markers
             for key, _, _, _ in heat_trace_specs:
                 y_arrays.append(c['heat_y'][key] if is_all else np.where(mask, c['heat_y'][key], np.nan))
-            # 4-9: Cold markers
             for key, _, _, _ in cold_trace_specs:
                 y_arrays.append(c['cold_y'][key] if is_all else np.where(mask, c['cold_y'][key], np.nan))
-            # 10-11: Min & Max Temp (always visible)
             y_arrays.append(c['min_temp'])
             y_arrays.append(c['max_temp'])
-            # 12-15: Max HI, Max WBGT, 500mb Height, Observed Wind
             y_arrays.append(c['max_hi'] if is_all else np.where(mask, c['max_hi'], np.nan))
             y_arrays.append(c['max_wbgt'] if is_all else np.where(mask, c['max_wbgt'], np.nan))
             y_arrays.append(c['hgt'] if is_all else np.where(mask, c['hgt'], np.nan))
             y_arrays.append(c['wind_spd'] if is_all else np.where(mask, c['wind_spd'], np.nan))
-            # 16-20: HeatRisk Bars
             for lvl in [0.0, 1.0, 2.0, 3.0, 4.0]:
                 y_arrays.append(np.where(mask & (c['hr_rounded'] == lvl), lvl if lvl > 0 else 0.15, np.nan) if lvl in target_vals else c['nan_arr'])
-            # 21: HeatRisk Hover Line
             y_arrays.append(c['two_arr'] if is_all else np.where(mask, 2.0, np.nan))
 
-        # Only update `y` (x and customdata never change!), which is both faster and much smaller
         hr_buttons.append(dict(label=label_text, method="update", args=[{"y": y_arrays}]))
 
     fig.update_layout(
-        height=850, barmode='stack', title=dict(text="<b>Daily Temperature Metrics & Observed Winds</b>", y=0.97, x=0.10, xanchor='left', yanchor='top'),
-        hovermode="x unified", hoverlabel=dict(align="left"), hoverdistance=-1, spikedistance=-1, margin=dict(t=180, r=60, b=40, l=40),
+        height=850, barmode='stack',
+        title=dict(text="<b>Daily Temperature Metrics & Observed Winds</b>", y=0.97, x=0.10, xanchor='left', yanchor='top'),
+        hovermode="x unified", hoverlabel=dict(align="left"), hoverdistance=-1, spikedistance=-1,
+        margin=dict(t=180, r=60, b=40, l=40),
         legend=dict(itemsizing="constant", itemwidth=45, tracegroupgap=6, font=dict(size=11.5)),
         updatemenus=[
             dict(active=0, buttons=stn_btns_main, x=0.0, xanchor="left", y=1.18, yanchor="top", direction="down", bgcolor="#E6E6FA"),
@@ -635,17 +607,16 @@ else:
 
     m_html = fig.to_html(full_html=False, include_plotlyjs='cdn', div_id='my_plotly_chart', config={'displaylogo': False})
 
-    # ---------------------------------------------------------
-    # PART 2: DYNAMICALLY SORTED CORRELATION MATRIX
-    # ---------------------------------------------------------
     preds_base = ['HGT 500mb', 'Soil Moisture', 'Buoy SST', 'Southerly Wind', 'Westerly Wind', 'Southwesterly Wind', 'Southeasterly Wind', 'Northerly Wind', 'Easterly Wind', 'Northeasterly Wind', 'Northwesterly Wind', 'Wind le 5kts', 'Wind ge 5kts', 'Wind ge 10kts', 'Wind ge 15kts', 'Wind ge 20kts']
     tgts = ['Validated Max Temp', 'Max HI', 'Max WBGT', 'Hours ge 75', 'HeatRisk']
 
     stn_matrices, pred_influence, valid_counts = {}, {p: 0.0 for p in preds_base}, {p: 0 for p in preds_base}
 
     for stn in stations:
-        df = all_station_data[stn].copy()
-        df['U Wind'], df['V Wind'], wind_spd = pd.to_numeric(df.get('U Wind', np.nan), errors='coerce'), pd.to_numeric(df.get('V Wind', np.nan), errors='coerce'), pd.to_numeric(df.get('Wind_Spd_kts', np.nan), errors='coerce')
+        df = prepared_station_data[stn].copy()
+        df['U Wind'] = pd.to_numeric(df.get('U Wind', np.nan), errors='coerce')
+        df['V Wind'] = pd.to_numeric(df.get('V Wind', np.nan), errors='coerce')
+        wind_spd = pd.to_numeric(df.get('Wind_Spd_kts', np.nan), errors='coerce')
 
         df['Westerly Wind'], df['Southerly Wind'], df['Easterly Wind'], df['Northerly Wind'] = df['U Wind'], df['V Wind'], -df['U Wind'], -df['V Wind']
         df['Southwesterly Wind'], df['Northwesterly Wind'] = (df['U Wind'] + df['V Wind']) / np.sqrt(2), (df['U Wind'] - df['V Wind']) / np.sqrt(2)
@@ -658,7 +629,8 @@ else:
         df['Wind ge 20kts'] = np.where(wind_spd.notna(), (wind_spd >= 20).astype(float), np.nan)
 
         df['HeatRisk'] = np.nan_to_num(df.get('HeatRisk_Num', np.nan), nan=0)
-        for col in tgts + preds_base: df[col] = pd.to_numeric(df.get(col, np.nan), errors='coerce')
+        for col in tgts + preds_base:
+            df[col] = pd.to_numeric(df.get(col, np.nan), errors='coerce')
 
         c_vals, p_vals = np.zeros((len(tgts), len(preds_base))), np.zeros((len(tgts), len(preds_base)))
 
@@ -669,14 +641,16 @@ else:
                     corr, pv = pearsonr(v[t], v[p])
                     if not np.isnan(corr):
                         c_vals[r, c], p_vals[r, c] = corr, pv
-                        pred_influence[p] += abs(corr); valid_counts[p] += 1
+                        pred_influence[p] += abs(corr)
+                        valid_counts[p] += 1
                 else:
                     c_vals[r, c], p_vals[r, c] = 0.0, 1.0
 
         stn_matrices[stn] = (c_vals, p_vals)
 
     for p in preds_base:
-        if valid_counts[p] > 0: pred_influence[p] /= valid_counts[p]
+        if valid_counts[p] > 0:
+            pred_influence[p] /= valid_counts[p]
 
     sorted_indices = sorted(range(len(preds_base)), key=lambda i: pred_influence[preds_base[i]], reverse=True)
     preds_sorted = [preds_base[i] for i in sorted_indices]
@@ -690,98 +664,120 @@ else:
 
         p_fig.add_trace(go.Heatmap(
             z=c_sorted, x=p_names_sorted, y=[f"<b>{t}</b>" for t in tgts], colorscale='RdBu_r', zmin=-1, zmax=1,
-            text=t_mat, texttemplate="%{text}", textfont={"size": 10}, xgap=2, ygap=2, visible=(i==0),
+            text=t_mat, texttemplate="%{text}", textfont={"size": 10}, xgap=2, ygap=2, visible=(i == 0),
             hovertemplate="Driver: %{x}<br>Metric: %{y}<br><br>%{text}<extra></extra>"
         ))
 
     stn_btns_p = []
     for i, stn in enumerate(stations):
-        v_p = [False]*len(stations); v_p[i] = True
+        v_p = [False] * len(stations)
+        v_p[i] = True
         stn_btns_p.append(dict(label=stn, method="update", args=[{"visible": v_p}, {}]))
 
-    p_fig.update_layout(width=2600, height=700, margin=dict(t=60, b=100, l=220, r=30), xaxis=dict(tickangle=-25, tickfont=dict(size=11)), yaxis=dict(tickfont=dict(size=12)), updatemenus=[dict(active=0, buttons=stn_btns_p, x=0.0, y=1.12, direction="down", bgcolor="#FFE4E1")])
+    p_fig.update_layout(
+        width=2600, height=700, margin=dict(t=60, b=100, l=220, r=30),
+        xaxis=dict(tickangle=-25, tickfont=dict(size=11)), yaxis=dict(tickfont=dict(size=12)),
+        updatemenus=[dict(active=0, buttons=stn_btns_p, x=0.0, y=1.12, direction="down", bgcolor="#FFE4E1")]
+    )
     p_html = p_fig.to_html(full_html=False, include_plotlyjs=False, div_id='pm', config={'displaylogo': False})
 
-    annual_event_local = globals().get('annual_event_summary_df', pd.DataFrame())
-    annual_event_html = "<p class='feature-note'>Annual heat-event data are not available. Run the updated Cell 1 before generating this dashboard.</p>"
+    annual_event_local = annual_df if isinstance(annual_df, pd.DataFrame) else pd.DataFrame()
+    annual_event_html = "<p class='feature-note'>Annual heat-event data are not available.</p>"
 
-    if isinstance(annual_event_local, pd.DataFrame) and not annual_event_local.empty:
+    if not annual_event_local.empty:
         a_df = annual_event_local.copy()
         numeric_cols = a_df.select_dtypes(include=[np.number]).columns
         a_df[numeric_cols] = a_df[numeric_cols].round(0)
-        a_df = a_df.sort_values(['Year','Station'], ascending=[False, True])
+        a_df = a_df.sort_values(['Year', 'Station'], ascending=[False, True])
         annual_header_names = {
-            'Year':'Year', 'Days_Max_ge_95':'Days High ≥95°F', 'Days_Max_ge_100':'Days High ≥100°F', 'Warm_Nights_ge_75':'Warm Nights (Low ≥75°F)',
-            'Warm_Nights_ge_80':'Very Warm Nights (Low ≥80°F)', 'Days_HI_ge_108':'Days Max HI ≥108°F', 'Total_Hours_HI_ge_100':'Hours HI ≥100°F', 'Total_Hours_HI_ge_105':'Hours HI ≥105°F',
-            'Total_Hours_HI_ge_108':'Hours HI ≥108°F', 'Mean_Max_Temp':'Mean High (°F)', 'Mean_Min_Temp':'Mean Low (°F)', 'Mean_Max_HI':'Mean Maximum HI (°F)',
-            'Mean_Max_Dewpoint':'Mean Maximum Dewpoint (°F)', 'Mean_Dewpoint':'Mean Dewpoint (°F)', 'Mean_Hourly_Temp_StdDev':'Mean Hourly Temp Std Dev (°F)',
-            'Mean_Max_Temp_Departure':'Mean High Temp Departure (°F)', 'Days_Mean_Temp_5F_Above_Normal':'Days Mean Temp ≥5°F Above Normal', 'Days_Mean_Temp_10F_Above_Normal':'Days Mean Temp ≥10°F Above Normal',
-            'Total_CDD_Base65':'Cooling Degree Days (Base 65°F)', 'Total_HDD_Base65':'Heating Degree Days (Base 65°F)', 'Total_Hours_Dewpoint_ge_70':'Hours Dewpoint ≥70°F',
-            'Total_Hours_Dewpoint_ge_75':'Hours Dewpoint ≥75°F', 'Total_Hours_Dewpoint_ge_80':'Hours Dewpoint ≥80°F', 'Max_Heat_Event_Streak':'Longest Heat-Event Streak (days)', 'Max_Warm_Night_Streak':'Longest Warm-Night Streak (days)'
+            'Year': 'Year', 'Days_Max_ge_95': 'Days High ≥95°F', 'Days_Max_ge_100': 'Days High ≥100°F',
+            'Warm_Nights_ge_75': 'Warm Nights (Low ≥75°F)', 'Warm_Nights_ge_80': 'Very Warm Nights (Low ≥80°F)',
+            'Days_HI_ge_108': 'Days Max HI ≥108°F', 'Total_Hours_HI_ge_100': 'Hours HI ≥100°F',
+            'Total_Hours_HI_ge_105': 'Hours HI ≥105°F', 'Total_Hours_HI_ge_108': 'Hours HI ≥108°F',
+            'Mean_Max_Temp': 'Mean High (°F)', 'Mean_Min_Temp': 'Mean Low (°F)', 'Mean_Max_HI': 'Mean Maximum HI (°F)',
+            'Mean_Max_Dewpoint': 'Mean Maximum Dewpoint (°F)', 'Mean_Dewpoint': 'Mean Dewpoint (°F)',
+            'Mean_Hourly_Temp_StdDev': 'Mean Hourly Temp Std Dev (°F)', 'Mean_Max_Temp_Departure': 'Mean High Temp Departure (°F)',
+            'Days_Mean_Temp_5F_Above_Normal': 'Days Mean Temp ≥5°F Above Normal',
+            'Days_Mean_Temp_10F_Above_Normal': 'Days Mean Temp ≥10°F Above Normal',
+            'Total_CDD_Base65': 'Cooling Degree Days (Base 65°F)', 'Total_HDD_Base65': 'Heating Degree Days (Base 65°F)',
+            'Total_Hours_Dewpoint_ge_70': 'Hours Dewpoint ≥70°F', 'Total_Hours_Dewpoint_ge_75': 'Hours Dewpoint ≥75°F',
+            'Total_Hours_Dewpoint_ge_80': 'Hours Dewpoint ≥80°F', 'Max_Heat_Event_Streak': 'Longest Heat-Event Streak (days)',
+            'Max_Warm_Night_Streak': 'Longest Warm-Night Streak (days)'
         }
 
         stns = a_df['Station'].unique()
-        annual_tabs_html = '<div class="sub-tabs">' + ''.join([f'<button class="sub-tab-link annual-tab-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'annual-tab\', \'annual-data-{stn_id}\')">{stn_id}</button>' for i, stn_id in enumerate(stns)]) + '</div>'
+        annual_tabs_html = '<div class="sub-tabs">' + ''.join([
+            f'<button class="sub-tab-link annual-tab-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'annual-tab\', \'annual-data-{stn_id}\')">{stn_id}</button>'
+            for i, stn_id in enumerate(stns)
+        ]) + '</div>'
         for i, stn_id in enumerate(stns):
-            annual_tabs_html += f'<div id="annual-data-{stn_id}" class="sub-tab-content annual-tab-content" style="display:{"block" if i == 0 else "none"};">' + a_df[a_df['Station'] == stn_id].drop(columns=['Station'], errors='ignore').rename(columns=annual_header_names).to_html(index=False, classes='data-table sortable-table', na_rep='—', border=0).replace('border="0"', '') + '</div>'
+            disp = "block" if i == 0 else "none"
+            tbl = a_df[a_df['Station'] == stn_id].drop(columns=['Station'], errors='ignore').rename(columns=annual_header_names).to_html(
+                index=False, classes='data-table sortable-table', na_rep='—', border=0
+            ).replace('border="0"', '')
+            annual_tabs_html += f'<div id="annual-data-{stn_id}" class="sub-tab-content annual-tab-content" style="display:{disp};">{tbl}</div>'
         annual_event_html = annual_tabs_html
 
-    # ---------------------------------------------------------
-    # PART 3: HTML NESTED TABS GENERATOR (Climate Thresholds)
-    # ---------------------------------------------------------
-    def generate_nested_tabs(df_name, group_id, is_freq=False, is_clim=False):
-        if df_name not in globals() or not isinstance(globals()[df_name], pd.DataFrame) or globals()[df_name].empty:
-            return f"<p style='color:#e74c3c;'><i>Data for {df_name} not available. Run Cell 1 to generate this data.</i></p>"
+    def generate_nested_tabs(df_source, df_name, group_id, is_freq=False, is_clim=False):
+        if df_source is None or not isinstance(df_source, pd.DataFrame) or df_source.empty:
+            return f"<p style='color:#64748b;'><i>Data for {df_name} not available.</i></p>"
 
-        df = globals()[df_name].copy()
+        df = df_source.copy()
         numeric_cols = df.select_dtypes(include=[np.number]).columns
-        if len(numeric_cols): df[numeric_cols] = df[numeric_cols].round(0)
+        if len(numeric_cols):
+            df[numeric_cols] = df[numeric_cols].round(0)
 
         if is_freq:
             for col in df.columns:
-                if '(%)' in col: df[col] = df[col].apply(lambda x: f"{int(round(float(str(x).replace('%',''))))}%" if pd.notnull(x) and '%' in str(x) else x)
+                if '(%)' in col:
+                    df[col] = df[col].apply(lambda x: f"{int(round(float(str(x).replace('%', ''))))}%" if pd.notnull(x) and '%' in str(x) else x)
 
-        if 'Station' not in df.columns: return df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
+        if 'Station' not in df.columns:
+            return df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
         stns = df['Station'].unique()
-        html = '<div class="sub-tabs">' + ''.join([f'<button class="sub-tab-link {group_id}-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'{group_id}\', \'{group_id}-{s}\')">{s}</button>' for i, s in enumerate(stns)]) + '</div>'
+        html = '<div class="sub-tabs">' + ''.join([
+            f'<button class="sub-tab-link {group_id}-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'{group_id}\', \'{group_id}-{s}\')">{s}</button>'
+            for i, s in enumerate(stns)
+        ]) + '</div>'
 
         for i, s in enumerate(stns):
-            html += f'<div id="{group_id}-{s}" class="sub-tab-content {group_id}-content" style="display: {"block" if i == 0 else "none"};">'
+            disp = "block" if i == 0 else "none"
+            html += f'<div id="{group_id}-{s}" class="sub-tab-content {group_id}-content" style="display: {disp};">'
             stn_df = df[df['Station'] == s].drop(columns=['Station', 'County'], errors='ignore')
 
             if is_clim and 'Variable' in stn_df.columns:
                 for var in stn_df['Variable'].unique():
                     var_df = stn_df[stn_df['Variable'] == var].drop(columns=['Variable'], errors='ignore')
-                    color = "#d9534f" if "Max" in var else "#5bc0de"
-if not var_df.empty:
-    html += f"<h5 style='color:{color}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>" + var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
+                    if not var_df.empty:
+                        var_color = '#d9534f' if 'Max' in str(var) else '#5bc0de'
+                        tbl = var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
+                        html += f"<h5 style='color:{var_color}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>{tbl}<br>"
             elif is_freq and 'Period' in stn_df.columns:
                 for period in stn_df['Period'].unique():
                     per_df = stn_df[stn_df['Period'] == period].drop(columns=['Period'], errors='ignore')
-                    if not per_df.empty: html += f"<h5 style='color:#333; margin-bottom:5px; margin-top:10px; font-size:16px;'>{period}</h5>" + per_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
+                    if not per_df.empty:
+                        tbl = per_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
+                        html += f"<h5 style='color:#333; margin-bottom:5px; margin-top:10px; font-size:16px;'>{period}</h5>{tbl}<br>"
             else:
                 html += stn_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
             html += '</div>'
         return html
 
-    if ('climatology_df' in globals() and isinstance(globals()['climatology_df'], pd.DataFrame)
-            and not globals()['climatology_df'].empty and 'Variable' in globals()['climatology_df'].columns):
-        globals()['climatology_max_df'] = globals()['climatology_df'][globals()['climatology_df']['Variable'] == 'Max Temp'].copy()
-        globals()['climatology_min_df'] = globals()['climatology_df'][globals()['climatology_df']['Variable'] == 'Min Temp'].copy()
-    else:
-        globals()['climatology_max_df'], globals()['climatology_min_df'] = pd.DataFrame(), pd.DataFrame()
+    def _read_csv_if_exists(path):
+        return pd.read_csv(path) if os.path.exists(path) else pd.DataFrame()
 
-    html_clim_thresh = generate_nested_tabs('combined_stats_df', 'subtab-asos')
-    html_non_asos = generate_nested_tabs('combined_non_asos_df', 'subtab-supp')
-    html_freq = generate_nested_tabs('frequencies_df', 'subtab-freq', is_freq=True)
-    html_climatology_max = generate_nested_tabs('climatology_max_df', 'subtab-clim-max', is_clim=True)
-    html_climatology_min = generate_nested_tabs('climatology_min_df', 'subtab-clim-min', is_clim=True)
-    html_hi_ext = generate_nested_tabs('hi_extremes_df', 'subtab-hi')
-    html_wc_ext = generate_nested_tabs('wc_extremes_df', 'subtab-wc')
+    clim_df = _read_csv_if_exists("outputs/Climatology_1991_2020.csv")
+    clim_max_df = clim_df[clim_df['Variable'] == 'Max Temp'].copy() if not clim_df.empty and 'Variable' in clim_df.columns else pd.DataFrame()
+    clim_min_df = clim_df[clim_df['Variable'] == 'Min Temp'].copy() if not clim_df.empty and 'Variable' in clim_df.columns else pd.DataFrame()
 
-    # ---------------------------------------------------------
-    # PART 4: CONSTRUCT THE UNIFIED HTML PAGE & JAVASCRIPT
-    # ---------------------------------------------------------
+    html_clim_thresh = generate_nested_tabs(_read_csv_if_exists("outputs/Climate_Thresholds.csv"), 'combined_stats_df', 'subtab-asos')
+    html_non_asos = generate_nested_tabs(_read_csv_if_exists("outputs/Non_ASOS_Thresholds.csv"), 'combined_non_asos_df', 'subtab-supp')
+    html_freq = generate_nested_tabs(_read_csv_if_exists("outputs/Threshold_Frequencies.csv"), 'frequencies_df', 'subtab-freq', is_freq=True)
+    html_climatology_max = generate_nested_tabs(clim_max_df, 'climatology_max_df', 'subtab-clim-max', is_clim=True)
+    html_climatology_min = generate_nested_tabs(clim_min_df, 'climatology_min_df', 'subtab-clim-min', is_clim=True)
+    html_hi_ext = generate_nested_tabs(_read_csv_if_exists("outputs/Max_Heat_Index_Extremes.csv"), 'hi_extremes_df', 'subtab-hi')
+    html_wc_ext = generate_nested_tabs(_read_csv_if_exists("outputs/Min_Wind_Chill_Extremes.csv"), 'wc_extremes_df', 'subtab-wc')
+
     js_code = """
 <script>
 function openStationTab(evt, tabId) {
@@ -1219,7 +1215,13 @@ window.addEventListener('load', function() {
 });
 </script>
 """
-    js_code = js_code.replace('REPLACE_WFO_ALERTS', wfo_alerts_js_str).replace('REPLACE_LOCAL_ALERTS', local_alerts_js_str).replace('REPLACE_WFO_URLS', json.dumps(wfo_alert_urls)).replace('REPLACE_LOCAL_URLS', json.dumps(local_alert_urls))
+    js_code = (
+        js_code
+        .replace('REPLACE_WFO_ALERTS', wfo_alerts_js_str)
+        .replace('REPLACE_LOCAL_ALERTS', local_alerts_js_str)
+        .replace('REPLACE_WFO_URLS', json.dumps(wfo_alert_urls))
+        .replace('REPLACE_LOCAL_URLS', json.dumps(local_alert_urls))
+    )
 
     page_styles = """
     <style>
@@ -1280,12 +1282,12 @@ window.addEventListener('load', function() {
     </style>
     """
 
-    unified_html = f"""<!DOCTYPE html>
+    unified_html = """<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8" />
     <title>WFO Melbourne Temperature Dashboard</title>
-    {page_styles}
+    __PAGE_STYLES__
 </head>
 <body>
     <div class="page-wrapper">
@@ -1299,7 +1301,7 @@ window.addEventListener('load', function() {
                 <button class="btn-reset" onclick="resetDateSearch()">Clear</button>
             </div>
             <div class="chart-wrapper">
-                {m_html}
+                __MAIN_CHART__
             </div>
             <div class="summary-footer">
                 <div id="summary-box"><b>Calculating Statistical Summary...</b></div>
@@ -1309,7 +1311,7 @@ window.addEventListener('load', function() {
         <div class="feature-section">
             <h2 class="matrix-title">Annual Heat-Event Comparison by Station</h2>
             <p class="p-note">Annual totals and streak metrics summarize heat exposure, warm nights, dewpoint exposure, temperature departures, and degree days. Interpret incomplete current-year totals as year-to-date.</p>
-            {annual_event_html}
+            __ANNUAL_EVENT_HTML__
         </div>
 
         <div class="section-divider"></div>
@@ -1321,7 +1323,7 @@ window.addEventListener('load', function() {
                 <b>Upper Air Sounding Proxy:</b> 500 hPa heights are computed via the closest weather balloon launch site mapped in the configuration.<br>
                 <b>Statistical Rigor:</b> Cell labels display both the Pearson correlation (<b>r</b>) and the exact P-Value (<b>p</b>). Relationships with <b>p ≤ 0.05</b> denote statistically robust signals. Use the dropdown below to switch analyzing sites.
             </p>
-            {p_html}
+            __CORR_MATRIX_HTML__
 
             <br><br>
             <h2 class="matrix-title">Historical Climate Data & Thresholds</h2>
@@ -1336,45 +1338,56 @@ window.addEventListener('load', function() {
 
             <div id="tab-climate" class="tab-content" style="display: block;">
                 <h3 style="color:#1e3a8a; margin-top:0;">Historical Climate Thresholds (ASOS)</h3>
-                {html_clim_thresh}
+                __CLIM_THRESH__
                 <br><br>
                 <h3 style="color:#1e3a8a; margin-top:0;">Historical Climate Thresholds (Supplemental Sites)</h3>
-                {html_non_asos}
+                __NON_ASOS__
             </div>
 
             <div id="tab-freq" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">Temperature Threshold Frequencies (Counts & Percentages)</h3>
-                {html_freq}
+                __FREQ_HTML__
             </div>
 
             <div id="tab-clim-max" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">1991-2020 Daily Climatology Percentiles (Max Temp)</h3>
-                {html_climatology_max}
+                __CLIM_MAX__
             </div>
 
             <div id="tab-clim-min" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">1991-2020 Daily Climatology Percentiles (Min Temp)</h3>
-                {html_climatology_min}
+                __CLIM_MIN__
             </div>
 
             <div id="tab-hi-ext" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">Maximum Heat Index Extremes (Since 1952)</h3>
-                {html_hi_ext}
+                __HI_EXT__
             </div>
 
             <div id="tab-wc-ext" class="tab-content">
                 <h3 style="color:#1e3a8a; margin-top:0;">Minimum Wind Chill Extremes (Since 1952)</h3>
-                {html_wc_ext}
+                __WC_EXT__
             </div>
         </div>
     </div>
-    {js_code}
+    __JS_CODE__
 </body>
 </html>"""
-
-    output_filename = "Heat_Effectiveness_Dashboard.html"
-    with open(output_filename, "w", encoding="utf-8") as f:
-        f.write(unified_html)
+    unified_html = (
+        unified_html
+        .replace("__PAGE_STYLES__", page_styles)
+        .replace("__MAIN_CHART__", m_html)
+        .replace("__ANNUAL_EVENT_HTML__", annual_event_html)
+        .replace("__CORR_MATRIX_HTML__", p_html)
+        .replace("__CLIM_THRESH__", html_clim_thresh)
+        .replace("__NON_ASOS__", html_non_asos)
+        .replace("__FREQ_HTML__", html_freq)
+        .replace("__CLIM_MAX__", html_climatology_max)
+        .replace("__CLIM_MIN__", html_climatology_min)
+        .replace("__HI_EXT__", html_hi_ext)
+        .replace("__WC_EXT__", html_wc_ext)
+        .replace("__JS_CODE__", js_code)
+    )
 
     print(f"\nCompressing payload ({time.time() - t0:.1f}s elapsed)...")
     minified_html = "\n".join([line.strip() for line in unified_html.split("\n") if line.strip() != ""])
@@ -1414,8 +1427,19 @@ window.addEventListener('load', function() {
 </body>
 </html>"""
 
-    index_path = BASE_DIR / "index.html"
-    index_path.write_text(bootstrap_wrapper, encoding="utf-8")
-    print(f"✅ Dashboard generated: {output_filename}")
-    print(f"✅ GitHub Pages entry point generated: {index_path}")
-    print("GitHub Actions will commit index.html and the refreshed CSV outputs.")
+    with open(out_html_path, "w", encoding="utf-8") as f:
+        f.write(bootstrap_wrapper)
+    print(f"✅ Wrote {out_html_path} ({time.time() - t0:.1f}s total).")
+
+
+if __name__ == "__main__":
+    station_map = {}
+    for fname in sorted(os.listdir("outputs")) if os.path.isdir("outputs") else []:
+        if fname.endswith("_daily.csv"):
+            sid = fname.replace("_daily.csv", "")
+            station_map[sid] = pd.read_csv(os.path.join("outputs", fname))
+    annual_path = "outputs/Annual_Heat_Event_Comparison.csv"
+    annual_data = pd.read_csv(annual_path) if os.path.exists(annual_path) else pd.DataFrame()
+    alerts_cache_path = "Weather_Data_Cache/MLB_VTEC_alerts_v7.pkl"
+    alerts_data = pd.read_pickle(alerts_cache_path) if os.path.exists(alerts_cache_path) else pd.DataFrame()
+    run_dashboard_build(station_map, alerts_df=alerts_data, annual_df=annual_data, out_html_path="index.html")
