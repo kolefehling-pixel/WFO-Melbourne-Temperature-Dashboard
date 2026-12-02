@@ -803,16 +803,42 @@ all_station_data, station_update_starts, buoy_memory_cache = {}, {}, {}
 climatology_df = cached_historical_run("clim_1991_2020.pkl", calculate_1991_2020_climatology, ALL_STATIONS)
 
 def get_daily_summary(cache_name, func, *args, **kwargs):
+    """Rebuild period-of-record summaries on every run.
+
+    The underlying station observations are incrementally cached by their
+    respective fetch functions. Reusing a prior summary here would prevent
+    newly ingested observations from changing the published climate CSVs.
+    Keep a dated summary cache for diagnostics/recovery, but never use it as
+    a substitute for today's calculation.
+    """
     path = os.path.join(CACHE_DIR, f"{TODAY_LOCAL.strftime('%Y%m%d')}_{cache_name}")
-    if os.path.exists(path): return pd.read_pickle(path)
-    existing = [f for f in os.listdir(CACHE_DIR) if f.endswith(f"_{cache_name}")]
-    if existing:
-        existing.sort(reverse=True)
-        return pd.read_pickle(os.path.join(CACHE_DIR, existing[0]))
-    print(f"⏳ Computing {cache_name} (Initial cache build)...")
-    res = func(*args, **kwargs)
-    if res is not None:
-        _save_pickle(res, path)
+    print(f"⏳ Refreshing {cache_name} from the latest cached/updated station data...")
+
+    try:
+        res = func(*args, **kwargs)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Daily refresh failed for {cache_name}; refusing to publish stale statistics."
+        ) from exc
+
+    if res is None:
+        raise RuntimeError(
+            f"Daily refresh returned no result for {cache_name}; refusing to publish stale statistics."
+        )
+
+    # The heat-index/wind-chill routine returns a tuple of DataFrames.
+    if isinstance(res, tuple):
+        if not res or not any(isinstance(item, pd.DataFrame) and not item.empty for item in res):
+            raise RuntimeError(
+                f"Daily refresh produced no usable data for {cache_name}; refusing to publish stale statistics."
+            )
+    elif isinstance(res, pd.DataFrame) and res.empty:
+        raise RuntimeError(
+            f"Daily refresh produced an empty {cache_name}; refusing to publish stale statistics."
+        )
+
+    _save_pickle(res, path)
+    print(f"    ✅ Refreshed {cache_name}")
     return res
 
 frequencies_df = get_daily_summary("frequencies.pkl", fetch_fixed_freqs, ALL_STATIONS)
