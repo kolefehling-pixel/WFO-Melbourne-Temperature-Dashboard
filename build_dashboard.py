@@ -14,6 +14,7 @@ import io
 import json
 import os
 
+
 # --- HELPER 1: Column Alias Resolver ---
 def get_col_data(df, candidates):
     for c in candidates:
@@ -23,6 +24,7 @@ def get_col_data(df, candidates):
         if c in df.columns:
             return df[c]
     return None
+
 
 # --- HELPER 2: STRICT ISOLATED HEATRISK PARSER ---
 def parse_heatrisk(x):
@@ -58,6 +60,7 @@ def parse_heatrisk(x):
         return float(match.group(1))
     return np.nan
 
+
 # --- HELPER 3: HIGH-WATER MARK COLUMN SELECTOR ---
 def get_best_heatrisk_series(df):
     candidates = []
@@ -84,6 +87,7 @@ def get_best_heatrisk_series(df):
 
     merged_df = pd.concat(parsed_series, axis=1)
     return merged_df.max(axis=1)
+
 
 # --- HELPER 4: ALERT CLASSIFIER FOR CHART MARKERS & TOP HOVER ---
 def build_station_alert_arrays(df, stn, local_alert_urls):
@@ -350,7 +354,8 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
     current_year = int(years[0]) if len(years) > 0 else pd.Timestamp.now().year
 
     fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.65, 0.35], specs=[[{"secondary_y": True}], [{"secondary_y": True}]]
+        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.65, 0.35],
+        specs=[[{"secondary_y": True}], [{"secondary_y": True}]]
     )
 
     heat_trace_specs = [
@@ -539,8 +544,10 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
         hr_buttons.append(dict(label=label_text, method="update", args=[{"y": y_arrays}]))
 
     fig.update_layout(
-        height=850, barmode='stack', title=dict(text="<b>Daily Temperature Metrics & Observed Winds</b>", y=0.97, x=0.10, xanchor='left', yanchor='top'),
-        hovermode="x unified", hoverlabel=dict(align="left"), hoverdistance=-1, spikedistance=-1, margin=dict(t=180, r=60, b=40, l=40),
+        height=850, barmode='stack',
+        title=dict(text="<b>Daily Temperature Metrics & Observed Winds</b>", y=0.97, x=0.10, xanchor='left', yanchor='top'),
+        hovermode="x unified", hoverlabel=dict(align="left"), hoverdistance=-1, spikedistance=-1,
+        margin=dict(t=180, r=60, b=40, l=40),
         legend=dict(itemsizing="constant", itemwidth=45, tracegroupgap=6, font=dict(size=11.5)),
         updatemenus=[
             dict(active=0, buttons=stn_btns_main, x=0.0, xanchor="left", y=1.18, yanchor="top", direction="down", bgcolor="#E6E6FA"),
@@ -615,7 +622,7 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
 
         p_fig.add_trace(go.Heatmap(
             z=c_sorted, x=p_names_sorted, y=[f"<b>{t}</b>" for t in tgts], colorscale='RdBu_r', zmin=-1, zmax=1,
-            text=t_mat, texttemplate="%{text}", textfont={"size": 10}, xgap=2, ygap=2, visible=(i==0),
+            text=t_mat, texttemplate="%{text}", textfont={"size": 10}, xgap=2, ygap=2, visible=(i == 0),
             hovertemplate="Driver: %{x}<br>Metric: %{y}<br><br>%{text}<extra></extra>"
         ))
 
@@ -625,7 +632,11 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
         v_p[i] = True
         stn_btns_p.append(dict(label=stn, method="update", args=[{"visible": v_p}, {}]))
 
-    p_fig.update_layout(width=2600, height=700, margin=dict(t=60, b=100, l=220, r=30), xaxis=dict(tickangle=-25, tickfont=dict(size=11)), yaxis=dict(tickfont=dict(size=12)), updatemenus=[dict(active=0, buttons=stn_btns_p, x=0.0, y=1.12, direction="down", bgcolor="#FFE4E1")])
+    p_fig.update_layout(
+        width=2600, height=700, margin=dict(t=60, b=100, l=220, r=30),
+        xaxis=dict(tickangle=-25, tickfont=dict(size=11)), yaxis=dict(tickfont=dict(size=12)),
+        updatemenus=[dict(active=0, buttons=stn_btns_p, x=0.0, y=1.12, direction="down", bgcolor="#FFE4E1")]
+    )
     p_html = p_fig.to_html(full_html=False, include_plotlyjs=False, div_id='pm', config={'displaylogo': False})
 
     annual_event_local = annual_df if isinstance(annual_df, pd.DataFrame) else pd.DataFrame()
@@ -637,19 +648,32 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
         a_df[numeric_cols] = a_df[numeric_cols].round(0)
         a_df = a_df.sort_values(['Year', 'Station'], ascending=[False, True])
         annual_header_names = {
-            'Year':'Year', 'Days_Max_ge_95':'Days High ≥95°F', 'Days_Max_ge_100':'Days High ≥100°F', 'Warm_Nights_ge_75':'Warm Nights (Low ≥75°F)',
-            'Warm_Nights_ge_80':'Very Warm Nights (Low ≥80°F)', 'Days_HI_ge_108':'Days Max HI ≥108°F', 'Total_Hours_HI_ge_100':'Hours HI ≥100°F', 'Total_Hours_HI_ge_105':'Hours HI ≥105°F',
-            'Total_Hours_HI_ge_108':'Hours HI ≥108°F', 'Mean_Max_Temp':'Mean High (°F)', 'Mean_Min_Temp':'Mean Low (°F)', 'Mean_Max_HI':'Mean Maximum HI (°F)',
-            'Mean_Max_Dewpoint':'Mean Maximum Dewpoint (°F)', 'Mean_Dewpoint':'Mean Dewpoint (°F)', 'Mean_Hourly_Temp_StdDev':'Mean Hourly Temp Std Dev (°F)',
-            'Mean_Max_Temp_Departure':'Mean High Temp Departure (°F)', 'Days_Mean_Temp_5F_Above_Normal':'Days Mean Temp ≥5°F Above Normal', 'Days_Mean_Temp_10F_Above_Normal':'Days Mean Temp ≥10°F Above Normal',
-            'Total_CDD_Base65':'Cooling Degree Days (Base 65°F)', 'Total_HDD_Base65':'Heating Degree Days (Base 65°F)', 'Total_Hours_Dewpoint_ge_70':'Hours Dewpoint ≥70°F',
-            'Total_Hours_Dewpoint_ge_75':'Hours Dewpoint ≥75°F', 'Total_Hours_Dewpoint_ge_80':'Hours Dewpoint ≥80°F', 'Max_Heat_Event_Streak':'Longest Heat-Event Streak (days)', 'Max_Warm_Night_Streak':'Longest Warm-Night Streak (days)'
+            'Year': 'Year', 'Days_Max_ge_95': 'Days High ≥95°F', 'Days_Max_ge_100': 'Days High ≥100°F',
+            'Warm_Nights_ge_75': 'Warm Nights (Low ≥75°F)', 'Warm_Nights_ge_80': 'Very Warm Nights (Low ≥80°F)',
+            'Days_HI_ge_108': 'Days Max HI ≥108°F', 'Total_Hours_HI_ge_100': 'Hours HI ≥100°F',
+            'Total_Hours_HI_ge_105': 'Hours HI ≥105°F', 'Total_Hours_HI_ge_108': 'Hours HI ≥108°F',
+            'Mean_Max_Temp': 'Mean High (°F)', 'Mean_Min_Temp': 'Mean Low (°F)', 'Mean_Max_HI': 'Mean Maximum HI (°F)',
+            'Mean_Max_Dewpoint': 'Mean Maximum Dewpoint (°F)', 'Mean_Dewpoint': 'Mean Dewpoint (°F)',
+            'Mean_Hourly_Temp_StdDev': 'Mean Hourly Temp Std Dev (°F)', 'Mean_Max_Temp_Departure': 'Mean High Temp Departure (°F)',
+            'Days_Mean_Temp_5F_Above_Normal': 'Days Mean Temp ≥5°F Above Normal',
+            'Days_Mean_Temp_10F_Above_Normal': 'Days Mean Temp ≥10°F Above Normal',
+            'Total_CDD_Base65': 'Cooling Degree Days (Base 65°F)', 'Total_HDD_Base65': 'Heating Degree Days (Base 65°F)',
+            'Total_Hours_Dewpoint_ge_70': 'Hours Dewpoint ≥70°F', 'Total_Hours_Dewpoint_ge_75': 'Hours Dewpoint ≥75°F',
+            'Total_Hours_Dewpoint_ge_80': 'Hours Dewpoint ≥80°F', 'Max_Heat_Event_Streak': 'Longest Heat-Event Streak (days)',
+            'Max_Warm_Night_Streak': 'Longest Warm-Night Streak (days)'
         }
 
         stns = a_df['Station'].unique()
-        annual_tabs_html = '<div class="sub-tabs">' + ''.join([f'<button class="sub-tab-link annual-tab-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'annual-tab\', \'annual-data-{stn_id}\')">{stn_id}</button>' for i, stn_id in enumerate(stns)]) + '</div>'
+        annual_tabs_html = '<div class="sub-tabs">' + ''.join([
+            f'<button class="sub-tab-link annual-tab-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'annual-tab\', \'annual-data-{stn_id}\')">{stn_id}</button>'
+            for i, stn_id in enumerate(stns)
+        ]) + '</div>'
         for i, stn_id in enumerate(stns):
-            annual_tabs_html += f'<div id="annual-data-{stn_id}" class="sub-tab-content annual-tab-content" style="display:{"block" if i == 0 else "none"};">' + a_df[a_df['Station'] == stn_id].drop(columns=['Station'], errors='ignore').rename(columns=annual_header_names).to_html(index=False, classes='data-table sortable-table', na_rep='—', border=0).replace('border="0"', '') + '</div>'
+            disp = "block" if i == 0 else "none"
+            tbl = a_df[a_df['Station'] == stn_id].drop(columns=['Station'], errors='ignore').rename(columns=annual_header_names).to_html(
+                index=False, classes='data-table sortable-table', na_rep='—', border=0
+            ).replace('border="0"', '')
+            annual_tabs_html += f'<div id="annual-data-{stn_id}" class="sub-tab-content annual-tab-content" style="display:{disp};">{tbl}</div>'
         annual_event_html = annual_tabs_html
 
     def generate_nested_tabs(df_source, df_name, group_id, is_freq=False, is_clim=False):
@@ -664,15 +688,19 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
         if is_freq:
             for col in df.columns:
                 if '(%)' in col:
-                    df[col] = df[col].apply(lambda x: f"{int(round(float(str(x).replace('%',''))))}%" if pd.notnull(x) and '%' in str(x) else x)
+                    df[col] = df[col].apply(lambda x: f"{int(round(float(str(x).replace('%', ''))))}%" if pd.notnull(x) and '%' in str(x) else x)
 
         if 'Station' not in df.columns:
             return df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
         stns = df['Station'].unique()
-        html = '<div class="sub-tabs">' + ''.join([f'<button class="sub-tab-link {group_id}-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'{group_id}\', \'{group_id}-{s}\')">{s}</button>' for i, s in enumerate(stns)]) + '</div>'
+        html = '<div class="sub-tabs">' + ''.join([
+            f'<button class="sub-tab-link {group_id}-link{" active" if i == 0 else ""}" onclick="openSubTab(event, \'{group_id}\', \'{group_id}-{s}\')">{s}</button>'
+            for i, s in enumerate(stns)
+        ]) + '</div>'
 
         for i, s in enumerate(stns):
-            html += f'<div id="{group_id}-{s}" class="sub-tab-content {group_id}-content" style="display: {"block" if i == 0 else "none"};">'
+            disp = "block" if i == 0 else "none"
+            html += f'<div id="{group_id}-{s}" class="sub-tab-content {group_id}-content" style="display: {disp};">'
             stn_df = df[df['Station'] == s].drop(columns=['Station', 'County'], errors='ignore')
 
             if is_clim and 'Variable' in stn_df.columns:
@@ -680,12 +708,14 @@ def run_dashboard_build(station_data_map, alerts_df=None, annual_df=None, out_ht
                     var_df = stn_df[stn_df['Variable'] == var].drop(columns=['Variable'], errors='ignore')
                     if not var_df.empty:
                         var_color = '#d9534f' if 'Max' in str(var) else '#5bc0de'
-                        html += f"<h5 style='color:{var_color}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>" + var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
+                        tbl = var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
+                        html += f"<h5 style='color:{var_color}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>{tbl}<br>"
             elif is_freq and 'Period' in stn_df.columns:
                 for period in stn_df['Period'].unique():
                     per_df = stn_df[stn_df['Period'] == period].drop(columns=['Period'], errors='ignore')
                     if not per_df.empty:
-                        html += f"<h5 style='color:#333; margin-bottom:5px; margin-top:10px; font-size:16px;'>{period}</h5>" + per_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
+                        tbl = per_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
+                        html += f"<h5 style='color:#333; margin-bottom:5px; margin-top:10px; font-size:16px;'>{period}</h5>{tbl}<br>"
             else:
                 html += stn_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '')
             html += '</div>'
@@ -1143,7 +1173,13 @@ window.addEventListener('load', function() {
 });
 </script>
 """
-    js_code = js_code.replace('REPLACE_WFO_ALERTS', wfo_alerts_js_str).replace('REPLACE_LOCAL_ALERTS', local_alerts_js_str).replace('REPLACE_WFO_URLS', json.dumps(wfo_alert_urls)).replace('REPLACE_LOCAL_URLS', json.dumps(local_alert_urls))
+    js_code = (
+        js_code
+        .replace('REPLACE_WFO_ALERTS', wfo_alerts_js_str)
+        .replace('REPLACE_LOCAL_ALERTS', local_alerts_js_str)
+        .replace('REPLACE_WFO_URLS', json.dumps(wfo_alert_urls))
+        .replace('REPLACE_LOCAL_URLS', json.dumps(local_alert_urls))
+    )
 
     page_styles = """
     <style>
@@ -1204,7 +1240,7 @@ window.addEventListener('load', function() {
     </style>
     """
 
-   unified_html = """<!DOCTYPE html>
+    unified_html = """<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8" />
@@ -1310,6 +1346,48 @@ window.addEventListener('load', function() {
         .replace("__WC_EXT__", html_wc_ext)
         .replace("__JS_CODE__", js_code)
     )
+
+    print(f"\nCompressing payload ({time.time() - t0:.1f}s elapsed)...")
+    minified_html = "\n".join([line.strip() for line in unified_html.split("\n") if line.strip() != ""])
+
+    bytes_io = io.BytesIO()
+    with gzip.GzipFile(fileobj=bytes_io, mode='wb', compresslevel=6) as f_out:
+        f_out.write(minified_html.encode('utf-8'))
+    compressed_b64_str = base64.b64encode(bytes_io.getvalue()).decode('utf-8')
+
+    bootstrap_wrapper = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Loading Temperature Analytics System...</title>
+    <style>
+        body {{ font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #f4f6f9; color: #333; margin:0; }}
+        .loader {{ border: 5px solid #f3f3f3; border-top: 5px solid #1e3a8a; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin-bottom: 15px; }}
+        @keyframes spin {{ 0% {{ transform: rotate(0deg); }} 100% {{ transform: rotate(360deg); }} }}
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+</head>
+<body>
+    <div id="loader-ui" style="display:flex; flex-direction:column; align-items:center;">
+        <div class="loader"></div>
+        <div id="status">Decompressing multi-decade operational metrics...</div>
+    </div>
+    <script>
+        setTimeout(function() {{
+            try {{
+                var data = pako.ungzip(new Uint8Array(atob("{compressed_b64_str}").split('').map(function(x){{ return x.charCodeAt(0); }})), {{ to: 'string' }});
+                document.open(); document.write(data); document.close();
+            }} catch(e) {{
+                document.getElementById('status').innerHTML = "❌ Browser decompression error: " + e;
+            }}
+        }}, 50);
+    </script>
+</body>
+</html>"""
+
+    with open(out_html_path, "w", encoding="utf-8") as f:
+        f.write(bootstrap_wrapper)
+    print(f"✅ Wrote {out_html_path} ({time.time() - t0:.1f}s total).")
 
 
 if __name__ == "__main__":
