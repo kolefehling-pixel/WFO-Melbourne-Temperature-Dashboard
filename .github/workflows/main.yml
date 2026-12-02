@@ -54,23 +54,43 @@ jobs:
         if: ${{ github.event_name != 'schedule' || steps.localtime.outputs.hour == '10' }}
         run: python run_dashboard.py
 
+      - name: Verify generated data
+        run: |
+          echo "Generated output files:"
+          find outputs -maxdepth 3 -type f -printf '%p (%s bytes)\n'
+
+          if ! find outputs -maxdepth 1 -name '*Daily*.csv' -type f | grep -q .; then
+            echo "ERROR: No station daily CSV files were generated."
+            exit 1
+          fi
+
       - name: Generate dashboard
         if: ${{ github.event_name != 'schedule' || steps.localtime.outputs.hour == '10' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python build_dashboard.py
 
-      - name: Publish updated CSV files
+      - name: Verify dashboard
+        run: |
+          test -s index.html || {
+            echo "ERROR: index.html was not generated."
+            exit 1
+          }
+
+      - name: Publish updated dashboard and data
         if: ${{ github.event_name != 'schedule' || steps.localtime.outputs.hour == '10' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -f outputs/*.csv
+          git add -f outputs/
+          git add -f index.html
+          git add -f Heat_Effectiveness_Dashboard.html || true
+
+          echo "Files staged for publishing:"
+          git status --short
 
           if git diff --cached --quiet; then
-            echo "No CSV changes to publish."
+            echo "No generated file changes detected."
           else
-            git commit -m "Update daily temperature and climate statistics"
+            git commit -m "Update daily temperature dashboard and data"
             git push origin HEAD:Temperature-Dashboard
           fi
