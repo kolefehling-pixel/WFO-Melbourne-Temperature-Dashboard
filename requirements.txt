@@ -1,4 +1,4 @@
-# WFO Melbourne Temperature Dashboard — GitHub Actions dependencies
+
 numpy>=1.26,<3
 pandas>=2.1,<3
 requests>=2.31,<3
