@@ -42,7 +42,7 @@ session.mount('https://', HTTPAdapter(max_retries=retries, pool_connections=50, 
 
 OVERLAP_DAYS = 0
 RECENT_DAYS = 5
-# ⚡ CACHE BUSTER: Bumped to v7 to clear the corrupted 11/04 Extreme HeatRisk data
+# CACHE BUSTER: Bumped to v7 to clear the corrupted 11/04 Extreme HeatRisk data
 CACHE_VERSION = "incremental_v7"
 TODAY_LOCAL = pd.Timestamp.now("America/New_York").normalize().tz_localize(None)
 FAST_CUTOFF = TODAY_LOCAL - pd.Timedelta(days=RECENT_DAYS)
@@ -93,3 +93,8 @@ def incremental_acis_daily(sid, cfg, cache_suffix="acis_daily"):
     except: pass
     ACIS_MEM[memory_key] = old.copy()
     return old
+
+def incremental_yearly_cache(cache_name, fetch_year_func, start_year, end_year, date_col="Date", refresh_end_year=True):
+    cache_path = os.path.join(CACHE_DIR, cache_name)
+    cached = _read_pickle(cache_path)
+    cached_years = set(pd.to_datetime(cached[date_col], errors="coerce").dropna().dt.year.unique()) if not cached.empty and date_col in cached else set()
