@@ -54,6 +54,40 @@ jobs:
         if: ${{ github.event_name != 'schedule' || steps.localtime.outputs.hour == '10' }}
         run: python run_dashboard.py
 
+        
+      - name: Diagnostic - Check generated output files
+        if: always()
+        run: |
+          echo "======================================"
+          echo "CURRENT DIRECTORY"
+          pwd
+
+          echo "======================================"
+          echo "FILES IN REPOSITORY"
+          ls -lah
+
+          echo "======================================"
+          echo "OUTPUT DIRECTORY"
+          if [ -d outputs ]; then
+            find outputs -maxdepth 3 -type f -printf '%p | %s bytes | %TY-%Tm-%Td %TH:%TM\n' | sort
+          else
+            echo "ERROR: outputs directory does not exist."
+          fi
+
+          echo "======================================"
+          echo "CSV FILE COUNT"
+          find outputs -type f -iname "*.csv" 2>/dev/null | wc -l
+
+          echo "======================================"
+          echo "CACHE DIRECTORY"
+          if [ -d Weather_Data_Cache ]; then
+            du -sh Weather_Data_Cache
+            find Weather_Data_Cache -maxdepth 2 -type f | head -50
+          else
+            echo "Weather_Data_Cache does not exist."
+          fi
+
+
       - name: Verify generated data
         run: |
           echo "Generated output files:"
@@ -68,6 +102,27 @@ jobs:
         if: ${{ github.event_name != 'schedule' || steps.localtime.outputs.hour == '10' }}
         run: python build_dashboard.py
 
+        
+      - name: Diagnostic - Check dashboard generation
+        if: always()
+        run: |
+          echo "======================================"
+          echo "DASHBOARD FILES"
+
+          for file in index.html Heat_Effectiveness_Dashboard.html; do
+            if [ -f "$file" ]; then
+              ls -lh "$file"
+              echo "File is not empty: $file"
+            else
+              echo "MISSING: $file"
+            fi
+          done
+
+          echo "======================================"
+          echo "OUTPUT FILES AFTER DASHBOARD BUILD"
+          find outputs -maxdepth 3 -type f -printf '%p | %s bytes\n' 2>/dev/null | sort
+
+
       - name: Verify dashboard
         run: |
           test -s index.html || {
@@ -80,7 +135,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "======================================"
+          echo "GIT STATUS BEFORE PUBLISHING"
+          git status --short
 
+          echo "======================================"
+          echo "FILES TRACKED BY GIT"
+          git ls-files outputs/
           git add -f outputs/
           git add -f index.html
           git add -f Heat_Effectiveness_Dashboard.html || true
