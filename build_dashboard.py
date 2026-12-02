@@ -752,7 +752,9 @@ else:
             if is_clim and 'Variable' in stn_df.columns:
                 for var in stn_df['Variable'].unique():
                     var_df = stn_df[stn_df['Variable'] == var].drop(columns=['Variable'], errors='ignore')
-                    if not var_df.empty: html += f"<h5 style='color:{"#d9534f" if 'Max' in var else "#5bc0de"}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>" + var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
+                    color = "#d9534f" if "Max" in var else "#5bc0de"
+if not var_df.empty:
+    html += f"<h5 style='color:{color}; margin-bottom:5px; margin-top:10px; font-size:16px;'>{var} (1991-2020)</h5>" + var_df.to_html(index=False, classes="data-table", na_rep="", border=0).replace('border="0"', '') + "<br>"
             elif is_freq and 'Period' in stn_df.columns:
                 for period in stn_df['Period'].unique():
                     per_df = stn_df[stn_df['Period'] == period].drop(columns=['Period'], errors='ignore')
