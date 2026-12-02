@@ -1,3 +1,5 @@
+plotly
+scipy
 jupyter
 nbconvert
 ipykernel
